@@ -1,5 +1,5 @@
 /** Menus, lobby, HUD and results. Text from other people only ever goes through textContent. */
-import { CARS, COLORS, FILL, LAPS, LEVELS, MODES, PHRASES } from '../../shared/catalog.js';
+import { AWARDS, CARS, COLORS, FILL, LAPS, LEVELS, MODES, PHRASES } from '../../shared/catalog.js';
 import { ITEM, timeLeft } from '../../shared/sim.js';
 import { TRACK_LIST, getTrack } from '../../shared/tracks.js';
 import { drawOutline } from './bake.js';
@@ -261,7 +261,17 @@ export function showResults(msg, meId) {
     if (r.record === 1) info.append(' ', el('mark', { textContent: `Rekord ${formatTime(r.best)}` }));
     return el('li', { className: r.id === meId ? 'me' : '' }, el('b', { textContent: String(i + 1) }), carThumb(r.car, r.color), el('span', { textContent: r.name }), info, el('em', { textContent: r.pts ? `+${r.pts}` : '' }));
   }));
+  showAwards(msg);
   $('results').hidden = false;
+}
+
+function showAwards({ awards = [], rows }) {
+  $('awards').replaceChildren(...awards.filter((a) => AWARDS[a.k]).map((a) => {
+    const { name, color } = rows.find((r) => r.id === a.id);
+    const medal = el('i', { textContent: '★' });
+    medal.style.background = COLORS[color];
+    return el('li', {}, medal, el('b', { textContent: AWARDS[a.k].name }), el('span', { textContent: name }), el('small', { textContent: AWARDS[a.k].text(a) }));
+  }));
 }
 
 const ITEM_HELP = {

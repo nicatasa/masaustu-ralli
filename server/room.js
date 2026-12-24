@@ -3,6 +3,7 @@ import { BOT_NAMES, BOT_PACE, botDrive, makeBrain } from '../shared/bots.js';
 import { CARS, COLORS, FILL, LAPS, LEVELS, MAX_PLAYERS, MODES, POINTS } from '../shared/catalog.js';
 import { DT, USE, addCar, createWorld, packWorld, standings, stepWorld } from '../shared/sim.js';
 import { TRACK_LIST } from '../shared/tracks.js';
+import { Tally } from './awards.js';
 import { Stalls } from './stalls.js';
 
 const MAX_LAG = 0.25; // seconds of simulation we are willing to catch up after a stall
@@ -28,6 +29,7 @@ export class Room {
     this.roster = [];
     this.brains = new Map();
     this.stalls = null; // of the current race
+    this.tally = null; // what happened in it
     this.left = 0;
     this.ending = 0;
   }
@@ -146,6 +148,7 @@ export class Room {
       car.bot = r.bot;
       if (r.bot) this.brains.set(r.id, makeBrain());
     });
+    this.tally = new Tally(this.world);
     for (const p of people) this.takeSeat(p);
     this.left = 0;
     this.ending = 0;
@@ -241,6 +244,7 @@ export class Room {
     const { world } = this;
     for (const car of world.cars) if (!car.out) this.feed(car);
     stepWorld(world);
+    this.tally.see();
     const events = world.events.filter((e) => !LOCAL_EVENTS.has(e.e));
     world.events.length = 0;
     if (events.length) this.cast({ t: 'ev', l: events });
@@ -267,7 +271,7 @@ export class Room {
     });
     this.world = null;
     this.brains.clear();
-    this.cast({ t: 'results', mode: world.mode, track: world.track.id, rows, records: this.records.data });
+    this.cast({ t: 'results', mode: world.mode, track: world.track.id, rows, awards: this.tally.awards(), records: this.records.data });
     this.sync();
   }
 

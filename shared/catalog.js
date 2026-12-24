@@ -28,6 +28,19 @@ export const MODES = [
 
 export const PHRASES = ['Yol ver!', 'Bağışla!', 'Çata bilməzsən', 'Deadline yanır!', 'Call-dayam', 'Əla!', 'Ay aman!', 'Revanş?'];
 
+/** Titles after a race, counted by server/awards.js. */
+export const AWARDS = {
+  climb: { name: 'Geridən gələn', text: (a) => `${nth(a.n)} yerdən ${nth(a.to)} yerə` },
+  fall: { name: 'Masadan ən çox düşən', text: (a) => `${a.n} dəfə` },
+  sniper: { name: 'Ofis snayperi', text: (a) => `${a.n} dəqiq zərbə` },
+  dizzy: { name: 'Fırfıra', text: (a) => `${a.n} dəfə fırlandı` },
+  bomb: { name: 'Qaynar əllər', text: (a) => `bombanı ${a.n} dəfə ötürdü` },
+  drift: { name: 'Drift ustası', text: (a) => `${a.n} turbo` },
+  coffee: { name: 'Qəhvə aludəçisi', text: (a) => `${a.n} stəkan` },
+  crash: { name: 'Bamper düşməni', text: (a) => `${a.n} zərbə` },
+  polite: { name: 'Ən nəzakətli sürücü', text: (a) => (a.n ? `cəmi ${a.n} toqquşma` : 'heç kimə dəymədi') },
+};
+
 export const LAPS = [2, 3, 5];
 export const FILL = [0, 4, 6, 8];
 export const LEVELS = [
