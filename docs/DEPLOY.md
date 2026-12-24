@@ -1,0 +1,91 @@
+# Linux serverə deploy (PM2, HTTP)
+
+Lazımdır: Node.js 20 və ya yuxarı, PM2. Verilənlər bazası və build addımı yoxdur.
+
+Nümunələrdə `USER` və `SERVER_IP` yerinə öz məlumatlarınızı yazın.
+
+## 1. İlk quraşdırma
+
+Serverdə qovluq yaradın:
+
+```bash
+sudo mkdir -p /opt/masaustu-ralli
+sudo chown $USER /opt/masaustu-ralli
+```
+
+Öz kompüterinizdə layihə qovluğunda faylları göndərin (`node_modules` və `.local` lazım deyil):
+
+```powershell
+scp -r package.json package-lock.json ecosystem.config.cjs public server shared USER@SERVER_IP:/opt/masaustu-ralli/
+```
+
+Serverdə işə salın:
+
+```bash
+cd /opt/masaustu-ralli
+npm ci --omit=dev
+pm2 start ecosystem.config.cjs
+pm2 save
+```
+
+Server yenidən yüklənəndə oyun özü qalxsın deyə `pm2 startup` yazın və ekrana çıxardığı əmri icra edin. Bunu əvvəl başqa layihə üçün etmisinizsə, təkrar lazım deyil.
+
+## 2. Portu açmaq
+
+Oyun `5050` portunda işləyir (`ecosystem.config.cjs` faylında yazılıb).
+
+Ubuntu / Debian:
+
+```bash
+sudo ufw allow 5050/tcp
+```
+
+CentOS / RHEL / Rocky:
+
+```bash
+sudo firewall-cmd --permanent --add-port=5050/tcp
+sudo firewall-cmd --reload
+```
+
+Server buluddadırsa, provayderin panelində (Security Group) də bu portu açın.
+
+## 3. Yoxlamaq
+
+Serverdə (`200` görünməlidir):
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" http://localhost:5050
+```
+
+Sonra brauzerdə açın: `http://SERVER_IP:5050`
+
+## Yeniləmə
+
+Öz kompüterinizdə:
+
+```powershell
+scp -r package.json package-lock.json ecosystem.config.cjs public server shared USER@SERVER_IP:/opt/masaustu-ralli/
+```
+
+Serverdə:
+
+```bash
+cd /opt/masaustu-ralli
+npm ci --omit=dev
+pm2 restart ecosystem.config.cjs --update-env
+```
+
+Restart gedən yarışları və açıq otaqları bağlayır. Rekordlar `data/records.json` faylında qalır, `data` qovluğunu silməyin.
+
+## Başqa port
+
+Öz kompüterinizdə `ecosystem.config.cjs` faylında `PORT` dəyərini dəyişin və "Yeniləmə" addımlarını təkrarlayın. Faylı yalnız serverdə dəyişsəniz, növbəti yeniləmə onu köhnə dəyərlə əvəz edəcək.
+
+Yeni portu firewall-da da açın.
+
+## Problem olsa
+
+- **Loglar:** `pm2 logs masaustu-ralli`
+- **Səhifə açılmır:** 3-cü addımdakı `curl` `200` verirsə, səbəb firewall-dur.
+- **Port məşğuldur:** `sudo ss -ltnp | grep 5050` portu kimin tutduğunu göstərir.
+- **Otaq tapılmır:** `ecosystem.config.cjs` faylında `instances` dəyəri `1` qalmalıdır. Otaqlar yaddaşda saxlanılır, nüsxələr bir-birinin otağını görmür.

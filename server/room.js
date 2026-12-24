@@ -1,0 +1,285 @@
+/** One room: lobby, the running race and the points table. */
+import { BOT_NAMES, BOT_PACE, botDrive, makeBrain } from '../shared/bots.js';
+import { CARS, COLORS, FILL, LAPS, LEVELS, MAX_PLAYERS, MODES, POINTS } from '../shared/catalog.js';
+import { DT, USE, addCar, createWorld, packWorld, standings, stepWorld } from '../shared/sim.js';
+import { TRACK_LIST } from '../shared/tracks.js';
+
+const MAX_LAG = 0.25; // seconds of simulation we are willing to catch up after a stall
+const BUFFER = 2; // inputs held back so that small delays go unnoticed
+const QUEUE_DEEP = 4; // longer than this for DEEP_TICKS: the driver is too far behind, skip one
+const DEEP_TICKS = 20;
+const QUEUE_HARD = 60;
+const LATE_RESYNC = 20; // this many late inputs in a row: the line got slower for good
+const LINGER = 2.5;
+const SILENT_TICKS = 30; // half a second without input (hidden tab): let go of the pedals
+const LOCAL_EVENTS = new Set(['hit', 'bump', 'pad', 'land', 'turbo', 'fall']); // browsers predict these themselves
+
+const shuffle = (list) => list.map((v) => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map((p) => p[1]);
+
+export class Room {
+  constructor(code, records) {
+    this.code = code;
+    this.records = records;
+    this.players = new Map();
+    this.host = 0;
+    this.opts = { track: 'desk', mode: 'race', laps: 3, fill: 6, level: 'normal', items: true };
+    this.world = null;
+    this.roster = [];
+    this.brains = new Map();
+    this.left = 0;
+    this.ending = 0;
+  }
+
+  get racing() {
+    return !!this.world;
+  }
+
+  online() {
+    return [...this.players.values()].filter((p) => p.ws);
+  }
+
+  add(player) {
+    if (this.players.size >= MAX_PLAYERS) return false;
+    const taken = new Set([...this.players.values()].map((p) => p.color));
+    const free = COLORS.findIndex((_, i) => !taken.has(i));
+    Object.assign(player, { room: this, score: 0 });
+    this.takeSeat(player);
+    if (taken.has(player.color) && free >= 0) player.color = free;
+    this.players.set(player.id, player);
+    this.fixHost();
+    this.sync();
+    if (this.racing) this.sendRace(player);
+    return true;
+  }
+
+  remove(player) {
+    this.players.delete(player.id);
+    player.room = null;
+    this.takeOver(player.id);
+    this.fixHost();
+    this.sync();
+  }
+
+  /** The connection dropped: a bot drives until the player is back. */
+  detach(player) {
+    this.takeOver(player.id);
+    this.fixHost();
+    this.sync();
+  }
+
+  resume(player) {
+    this.takeSeat(player);
+    this.fixHost();
+    this.sync();
+    if (this.racing) this.sendRace(player);
+  }
+
+  /** Fresh input state; if a bot was minding this player's car, give it back. */
+  takeSeat(player) {
+    Object.assign(player, { queue: [], ack: 0, last: [0, 0], synced: false, silent: 0, late: 0, deep: 0, tapped: 0 });
+    const car = this.world?.cars.find((c) => c.id === player.id);
+    if (!car) return;
+    car.bot = false;
+    this.brains.delete(car.id);
+  }
+
+  takeOver(id) {
+    const car = this.world?.cars.find((c) => c.id === id);
+    if (!car) return;
+    car.bot = true;
+    car.helped = true; // laps from here on are not a personal record
+    this.brains.set(id, makeBrain());
+  }
+
+  fixHost() {
+    const on = this.online();
+    if (!on.some((p) => p.id === this.host)) this.host = on[0]?.id ?? 0;
+  }
+
+  setOpts(next) {
+    const o = { ...this.opts };
+    if (TRACK_LIST.some((t) => t.id === next.track)) o.track = next.track;
+    if (MODES.some((m) => m.id === next.mode)) o.mode = next.mode;
+    if (LAPS.includes(next.laps)) o.laps = next.laps;
+    if (FILL.includes(next.fill)) o.fill = next.fill;
+    if (LEVELS.some((l) => l.id === next.level)) o.level = next.level;
+    if (typeof next.items === 'boolean') o.items = next.items;
+    // bomb is played in the arena, everything else on a circuit
+    const arena = TRACK_LIST.find((t) => t.id === o.track).arena;
+    if (o.mode === 'bomb' && !arena) o.track = TRACK_LIST.find((t) => t.arena).id;
+    if (o.mode !== 'bomb' && arena) {
+      if (next.track && !next.mode) o.mode = 'bomb';
+      else o.track = 'desk';
+    }
+    this.opts = o;
+    this.sync();
+  }
+
+  /* ---------- race ---------- */
+
+  start() {
+    if (this.racing) return 'Yarış artıq gedir.';
+    const people = this.online();
+    const { track, mode, laps, items, fill, level } = this.opts;
+    const names = shuffle(BOT_NAMES);
+    const botCount = Math.max(0, fill - people.length);
+    if (mode !== 'race' && people.length + botCount < 2) return 'Bu rejim üçün ən azı iki maşın lazımdır. Bot əlavə edin.';
+    const used = new Set(people.map((p) => p.color));
+    const spare = COLORS.map((_, i) => i).filter((i) => !used.has(i));
+    const bots = Array.from({ length: botCount }, (_, i) => ({
+      id: -1 - i, name: names[i % names.length], car: Math.floor(Math.random() * CARS.length), color: spare[i % spare.length] ?? i % COLORS.length, bot: true,
+    }));
+    this.roster = shuffle([...people.map(({ id, name, car, color }) => ({ id, name, car, color, bot: false })), ...bots]);
+    this.world = createWorld({ trackId: track, mode, laps, items });
+    this.brains.clear();
+    const [lo, hi] = BOT_PACE[level];
+    this.roster.forEach((r, i) => {
+      const car = addCar(this.world, r.id, i, this.roster.length, r.bot ? lo + Math.random() * (hi - lo) : 1);
+      car.bot = r.bot;
+      if (r.bot) this.brains.set(r.id, makeBrain());
+    });
+    for (const p of people) this.takeSeat(p);
+    this.left = 0;
+    this.ending = 0;
+    this.sync();
+    for (const p of people) this.sendRace(p);
+    return null;
+  }
+
+  sendRace(player) {
+    const { track, mode, laps, items } = this.opts;
+    player.send({ t: 'race', track, mode, laps, items, roster: this.roster, snap: packWorld(this.world) });
+  }
+
+  input(player, seq, steer, keys) {
+    if (!this.racing) return;
+    const p = player;
+    if (p.synced && seq <= p.ack) {
+      // its tick is already played with a guess; replaying it would move the car twice
+      p.last = [steer / 100, keys];
+      p.tapped |= keys & USE;
+      if (++p.late > LATE_RESYNC) this.unsync(p);
+      return;
+    }
+    p.late = 0;
+    if (!p.synced && !p.queue.length) p.ack = seq - 1;
+    p.queue.push([seq, steer / 100, keys]);
+    if (p.queue.length > QUEUE_HARD) p.ack = p.queue.shift()[0];
+  }
+
+  unsync(p) {
+    Object.assign(p, { synced: false, late: 0, deep: 0, queue: [] });
+  }
+
+  /**
+   * Exactly one numbered input is used up per tick. When it has not arrived yet the last one is repeated and
+   * the number still counts as played, so the browser knows how many of its inputs are left to replay.
+   */
+  nextInput(p) {
+    const { queue } = p;
+    if (!p.synced) {
+      if (queue.length < BUFFER) return;
+      p.synced = true;
+      p.silent = 0;
+      for (const [seq, , keys] of queue.splice(0, queue.length - BUFFER)) {
+        p.ack = seq;
+        p.tapped |= keys & USE;
+      }
+    }
+    p.deep = queue.length > QUEUE_DEEP ? p.deep + 1 : 0;
+    if (p.deep > DEEP_TICKS) {
+      p.deep = 0;
+      p.tapped |= queue.shift()[2] & USE;
+    }
+    const next = queue.shift();
+    if (next) {
+      p.ack = next[0];
+      p.last = [next[1], next[2]];
+      p.silent = 0;
+      return;
+    }
+    p.ack++;
+    if (++p.silent > SILENT_TICKS) {
+      p.last = [0, 0];
+      this.unsync(p);
+    }
+  }
+
+  feed(car) {
+    const p = this.players.get(car.id);
+    if (car.bot || car.fin || !p?.ws) {
+      if (p?.queue.length) p.ack = p.queue.at(-1)[0];
+      if (p) this.unsync(p);
+      if (!this.brains.has(car.id)) this.brains.set(car.id, makeBrain());
+      botDrive(this.world, car, this.brains.get(car.id), DT);
+      return;
+    }
+    this.nextInput(p);
+    car.steer = p.last[0];
+    car.keys = p.last[1] | p.tapped;
+    p.tapped = 0;
+  }
+
+  advance(seconds) {
+    if (!this.world) return;
+    this.left = Math.min(MAX_LAG, this.left + seconds);
+    while (this.left >= DT && this.world) {
+      this.left -= DT;
+      this.tick();
+    }
+  }
+
+  tick() {
+    const { world } = this;
+    for (const car of world.cars) if (!car.out) this.feed(car);
+    stepWorld(world);
+    const events = world.events.filter((e) => !LOCAL_EVENTS.has(e.e));
+    world.events.length = 0;
+    if (events.length) this.cast({ t: 'ev', l: events });
+    if (world.tick % 2 === 0) this.castSnap();
+    if (!world.over) return;
+    this.ending += DT;
+    if (this.ending >= LINGER) this.finish();
+  }
+
+  castSnap() {
+    const rest = JSON.stringify(packWorld(this.world)).slice(1);
+    for (const p of this.online()) p.sendRaw(`{"t":"s","a":${p.ack},${rest}`, true);
+  }
+
+  finish() {
+    const { world } = this;
+    const rows = standings(world).map((c, i) => {
+      const r = this.roster.find((x) => x.id === c.id);
+      const player = this.players.get(c.id);
+      const pts = POINTS[i] ?? 0;
+      if (player) player.score += pts;
+      const record = !r.bot && !c.helped && world.mode !== 'bomb' && c.best ? this.records.add(world.track.id, r.name, c.best) : 0;
+      return { id: c.id, name: r.name, car: r.car, color: r.color, bot: r.bot, time: c.fin, out: c.out, best: c.best, pts, record };
+    });
+    this.world = null;
+    this.brains.clear();
+    this.cast({ t: 'results', mode: world.mode, track: world.track.id, rows, records: this.records.data });
+    this.sync();
+  }
+
+  /* ---------- messages ---------- */
+
+  cast(msg) {
+    const text = JSON.stringify(msg);
+    for (const p of this.online()) p.sendRaw(text);
+  }
+
+  sync() {
+    this.cast({
+      t: 'room', code: this.code, host: this.host, opts: this.opts, racing: this.racing,
+      players: [...this.players.values()].map(({ id, name, car, color, score, ws }) => ({ id, name, car, color, score, on: !!ws })),
+    });
+  }
+
+  summary() {
+    return { code: this.code, host: this.players.get(this.host)?.name ?? '', count: this.online().length, max: MAX_PLAYERS, racing: this.racing, track: this.opts.track, mode: this.opts.mode };
+  }
+}
+
+export const randomCar = () => Math.floor(Math.random() * CARS.length);

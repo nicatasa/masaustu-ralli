@@ -1,0 +1,70 @@
+/** Static files and the race server on one port. Started by start.js. */
+import { createReadStream, statSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { networkInterfaces } from 'node:os';
+import { extname, join, normalize, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Hub } from './hub.js';
+import { Records } from './records.js';
+
+export const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const TYPES = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml', '.woff2': 'font/woff2',
+};
+const VIRTUAL = /vethernet|wsl|virtualbox|vmware|hyper-v|docker|loopback|tailscale|zerotier|vpn/i;
+
+/** Only /public and /shared are reachable. */
+export function resolveFile(url) {
+  let path;
+  try {
+    path = decodeURIComponent(new URL(url, 'http://x').pathname);
+  } catch {
+    return null;
+  }
+  if (path === '/') path = '/index.html';
+  const base = join(ROOT, path.startsWith('/shared/') ? '' : 'public');
+  const full = normalize(join(base, path));
+  const allowed = path.startsWith('/shared/') ? join(ROOT, 'shared') + sep : base + sep;
+  if (!full.startsWith(allowed) || !TYPES[extname(full)]) return null;
+  try {
+    const stat = statSync(full);
+    return stat.isFile() ? { full, stat } : null;
+  } catch {
+    return null;
+  }
+}
+
+function serve(req, res) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return res.writeHead(405).end();
+  const file = resolveFile(req.url);
+  if (!file) return res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('Tapılmadı');
+  const etag = `"${file.stat.size}-${Math.round(file.stat.mtimeMs)}"`;
+  const head = { 'content-type': TYPES[extname(file.full)], 'cache-control': 'no-cache', etag, 'x-content-type-options': 'nosniff' };
+  if (req.headers['if-none-match'] === etag) return res.writeHead(304, head).end();
+  res.writeHead(200, { ...head, 'content-length': file.stat.size });
+  if (req.method === 'HEAD') return res.end();
+  createReadStream(file.full).on('error', () => res.destroy()).pipe(res);
+}
+
+function lanAddresses() {
+  return Object.entries(networkInterfaces())
+    .filter(([name]) => !VIRTUAL.test(name))
+    .flatMap(([, list]) => (list ?? []).filter((a) => a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254.')).map((a) => a.address));
+}
+
+export function startServer(port, recordsFile) {
+  const records = new Records(recordsFile);
+  const server = createServer(serve);
+  const urls = [];
+  const hub = new Hub(records, urls);
+  hub.attach(server);
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, () => {
+      const real = server.address().port;
+      urls.push(...lanAddresses().map((ip) => `http://${ip}:${real}`));
+      resolve({ server, hub, records, port: real, urls });
+    });
+  });
+}

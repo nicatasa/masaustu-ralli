@@ -1,0 +1,433 @@
+/** Ties everything together: screens, the socket and the frame loop. */
+import { CARS, COLORS, PHRASES } from '../../shared/catalog.js';
+import { GAS, ITEM } from '../../shared/sim.js';
+import { TRACK_LIST, getTrack } from '../../shared/tracks.js';
+import { engineSound, play, setVolume, wakeAudio } from './audio.js';
+import { initInput, readInput, releaseAll } from './input.js';
+import { Meter } from './meter.js';
+import { Net } from './net.js';
+import { Demo, Race } from './session.js';
+import { $, banner, buildColors, buildHelp, buildLobby, drawGarage, drawMap, lobbySay, markColor, resetHud, showRecords, showResults, showRoom, showRooms, toast, updateHud } from './ui.js';
+import { View } from './view.js';
+
+const load = (k, d) => {
+  try {
+    return JSON.parse(localStorage.getItem(`ralli.${k}`)) ?? d;
+  } catch {
+    return d;
+  }
+};
+const save = (k, v) => localStorage.setItem(`ralli.${k}`, JSON.stringify(v));
+
+const me = { id: 0, name: load('name', ''), car: load('car', Math.floor(Math.random() * CARS.length)), color: load('color', Math.floor(Math.random() * COLORS.length)) };
+let room = null;
+let race = null;
+let demo = null;
+let urls = [];
+let invited = location.hash.slice(1).toUpperCase();
+let quality = load('quality', 'auto');
+let meter = null;
+let sound = load('sound', true);
+
+await Promise.all([document.fonts.load("20px 'Paytone One'", 'AƏ'), document.fonts.load('700 20px Onest', 'aə')]).catch(() => {});
+const view = new View($('game'));
+
+/* ---------- screens ---------- */
+
+function screen(name) {
+  document.body.dataset.screen = name;
+  $('hud').hidden = name !== 'race';
+  if (name !== 'race') engineSound(null);
+}
+
+function backdrop(trackId) {
+  if (demo?.world.track.id === trackId) return;
+  demo = new Demo(trackId, TRACK_LIST.find((t) => t.id === trackId).arena);
+  if (!race) view.setTrack(getTrack(trackId));
+}
+
+const profile = () => ({ name: me.name, car: me.car, color: me.color });
+
+const inviteLink = () => {
+  const local = /^(localhost|127\.|\[::1\])/.test(location.hostname);
+  return `${local && urls[0] ? urls[0] : location.origin}/#${room.code}`;
+};
+
+/* ---------- server messages ---------- */
+
+const net = new Net({
+  profile,
+  onState: (ok) => ($('offline').hidden = ok),
+  on: {
+    welcome(m) {
+      me.id = m.id;
+      urls = m.urls;
+      showRecords(m.records);
+      showRooms(m.rooms, join);
+      if (invited && me.name) join(invited);
+      else if (invited) {
+        $('play').textContent = `${invited} otağına qoşul`;
+        $('name').focus();
+      } else if (room && m.room !== room.code) {
+        // we were away for too long or the server restarted: try to walk back in
+        const { code } = room;
+        leaveRoom();
+        join(code);
+      }
+    },
+    rooms: (m) => showRooms(m.l, join),
+    room(m) {
+      room = m;
+      forgetInvite();
+      history.replaceState(null, '', `#${m.code}`);
+      if (!m.racing && race) race = demo = null; // the race we were showing no longer exists
+      const mine = m.players.find((p) => p.id === me.id);
+      if (mine) me.color = mine.color;
+      showRoom(m, me.id, inviteLink());
+      backdrop(m.opts.track);
+      if (!race) screen('lobby');
+    },
+    race(m) {
+      $('results').hidden = true;
+      $('helpBox').close();
+      releaseAll();
+      document.activeElement?.blur();
+      race = new Race(m, me.id, net.send, readInput);
+      view.setTrack(race.world.track);
+      meter = new Meter();
+      resetHud();
+      counted = 99;
+      lapShown = 0;
+      screen('race');
+      if (!race.me) banner('Yarış gedir, növbətiyə qoşulacaqsınız', 3000);
+    },
+    s(m) {
+      if (!race) return;
+      if (m.tm > 0) meter.onSnap(performance.now()); // loading before the start does not count
+      race.onSnap(m);
+    },
+    ev: (m) => race && m.l.forEach(serverEvent),
+    say(m) {
+      const text = PHRASES[m.i];
+      if (race) race.say(m.id, text);
+      else lobbySay(m.id, text);
+    },
+    results(m) {
+      if (race?.me) net.send(meter.report());
+      race = null;
+      demo = null;
+      screen('lobby');
+      showResults(m, me.id);
+      showRecords(m.records);
+      if (m.rows[0]?.id === me.id) play('win');
+    },
+    err(m) {
+      toast(m.m);
+      if (!invited) return;
+      forgetInvite(); // a dead link must not block the play button
+      history.replaceState(null, '', location.pathname);
+    },
+    moved: () => toast('Oyun başqa vərəqdə açıldı. Bu vərəqi bağlaya bilərsiniz.'),
+  },
+});
+
+function forgetInvite() {
+  invited = '';
+  $('play').textContent = 'Oyna';
+}
+
+const join = (code) => {
+  wakeAudio();
+  net.send({ t: 'join', code });
+};
+
+function leaveRoom() {
+  room = null;
+  race = null;
+  history.replaceState(null, '', location.pathname);
+  $('results').hidden = true;
+  if (demo) view.setTrack(demo.world.track);
+  else backdrop('desk');
+  screen('home');
+}
+
+/* ---------- race moments ---------- */
+
+let counted = 99;
+let lapShown = 0;
+
+const nameOf = (id) => race.look.get(id)?.name ?? '';
+const carOf = (id) => race.world.cars.find((c) => c.id === id);
+const near = (id) => {
+  const c = carOf(id);
+  const t = race.target();
+  return c && t && Math.hypot(c.x - t.x, c.y - t.y) < 750;
+};
+
+/** Things only the server decides. */
+function serverEvent(e) {
+  const mine = e.id === me.id;
+  const c = carOf(e.id);
+  if (!c) return;
+  switch (e.e) {
+    case 'box': if (mine) play('box'); break;
+    case 'use':
+      if (e.i === ITEM.deadline) {
+        play('alarm');
+        if (!mine && c) banner(`${nameOf(e.id)}: DEADLINE!`, 1200);
+      } else if (near(e.id)) play({ [ITEM.coffee]: 'boost', [ITEM.band]: 'shoot', [ITEM.spill]: 'splash' }[e.i] ?? 'block');
+      break;
+    case 'spin':
+      if (near(e.id)) play('spin');
+      view.burst(c.x, c.y, 10, { size: 0.8 });
+      if (mine) view.shake = 1;
+      else if (e.by === me.id) banner('Dəydi!', 900);
+      break;
+    case 'block': if (near(e.id)) play('block'); break;
+    case 'lap': {
+      const { laps } = race.world;
+      if (!mine || e.n >= laps || e.n <= lapShown) break;
+      lapShown = e.n;
+      play('lap');
+      banner(e.n === laps - 1 ? 'Son dövrə!' : `${e.n + 1}-ci dövrə`, 1300);
+      break;
+    }
+    case 'fin':
+      if (mine) {
+        banner('FİNİŞ!', 2400);
+        play('win');
+      }
+      break;
+    case 'pass':
+      play('pass');
+      if (mine) banner('Bomba səndədir, ötür!', 1400);
+      break;
+    case 'out':
+      if (e.why === 'bomb') {
+        play('boom');
+        view.shake = 1;
+        view.burst(c.x, c.y, 34, { speed: 330, kind: 'fire', size: 2, life: 0.9 });
+      } else play('fall');
+      banner(mine ? 'Çıxdınız!' : `${nameOf(e.id)} çıxdı`, 1600);
+      break;
+    default:
+  }
+}
+
+/** Things our own simulation already knows, so they sound without delay. */
+function localEvent(e, session) {
+  const c = session.world.cars.find((o) => o.id === e.id);
+  if (e.e === 'hit' || e.e === 'bump') view.burst(c.x, c.y, 4, { size: 0.5, life: 0.25 });
+  if (e.e === 'fall') view.burst(c.x, c.y, 6, {});
+  if (session !== race || (e.id !== me.id && e.id2 !== me.id)) return;
+  if (e.e === 'hit' || e.e === 'bump') {
+    play(e.e, e.p);
+    view.shake = Math.max(view.shake, e.p * 0.7);
+  } else play({ pad: 'boost', turbo: 'boost', land: 'land', fall: 'fall' }[e.e]);
+}
+
+function countdown() {
+  const t = race.world.time;
+  const n = Math.ceil(-t);
+  if (n === counted) return;
+  if (n > 0 && n <= 3) {
+    banner(String(n), 800);
+    play('count');
+  } else if (n <= 0 && counted > 0 && counted < 99) {
+    banner('GETDİK!', 900);
+    play('go');
+  }
+  counted = Math.max(0, n);
+}
+
+let fuseTick = 0;
+function raceSounds() {
+  const c = race.me;
+  if (race.driving) {
+    const slide = c.z < 2 ? Math.min(1, Math.max(0, Math.abs(-c.vx * Math.sin(c.a) + c.vy * Math.cos(c.a)) - 110) / 200) : 0;
+    engineSound({ speed: Math.min(1.4, Math.hypot(c.vx, c.vy) / 520), gas: c.keys & GAS ? 1 : 0, slide });
+  } else engineSound(null);
+  const { bomb } = race.world;
+  const sec = Math.ceil(bomb.fuse * (bomb.fuse < 5 ? 3 : 1));
+  if (bomb.id && sec !== fuseTick) play('tick');
+  fuseTick = sec;
+}
+
+/* ---------- frame loop ---------- */
+
+const pace = { ms: 16, bad: 0 };
+
+/** Slow computer: drop to the light picture by itself, once, without asking. */
+function watchPace(raw) {
+  if (document.hidden || raw > 0.4) return;
+  pace.ms += (raw * 1000 - pace.ms) * 0.04;
+  pace.bad = pace.ms > 24 ? pace.bad + raw : 0;
+  if (quality === 'auto' && view.quality === 'high' && pace.bad > 1.5) {
+    view.setQuality('low');
+    save('slow', true); // start light next time
+    pace.ms = 16;
+    labelQuality();
+  }
+}
+
+let last = performance.now();
+let frames = 0;
+// time spent in another tab is not a frozen frame
+document.addEventListener('visibilitychange', () => {
+  last = performance.now();
+  meter?.pause();
+});
+let garageAngle = 0.5;
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  const raw = (now - last) / 1000;
+  last = now;
+  const dt = Math.min(0.1, raw);
+  frames++;
+  watchPace(raw);
+  if (race?.world.time > 0) {
+    meter.onFrame(raw * 1000, race.world.time);
+    meter.ping = Math.max(meter.ping, net.ping);
+  }
+  const session = race ?? demo;
+  if (session) {
+    session.frame(Math.min(0.25, raw));
+    for (const e of session.takeEvents()) localEvent(e, session);
+    const { world } = session;
+    view.draw(session.poses(), { boxes: world.items ? world.boxes : [], ents: world.ents, time: now / 1000 }, session.target(), dt);
+  }
+  if (race) {
+    countdown();
+    raceSounds();
+    if (frames % 6 === 0) updateHud(race);
+    if (frames % 4 === 0) drawMap(race);
+  } else if (document.body.dataset.screen === 'home' && frames % 2 === 0) {
+    garageAngle += dt * 1.1;
+    drawGarage(me.car, me.color, garageAngle);
+  }
+  if (frames % 60 === 0) $('net').textContent = race ? `${Math.round(1000 / pace.ms)} fps, ${net.ping} ms` : '';
+}
+
+/* ---------- controls ---------- */
+
+function changeProfile(next) {
+  Object.assign(me, next);
+  for (const k of ['name', 'car', 'color']) save(k, me[k]);
+  markColor(me.color);
+  net.send({ t: 'profile', ...profile() });
+}
+
+function say(i) {
+  wakeAudio();
+  net.send({ t: 'say', i });
+}
+
+function labelQuality() {
+  const names = { auto: 'Avto', high: 'Yüksək', low: 'Yüngül' };
+  $('quality').textContent = `Qrafika: ${names[quality]}`;
+}
+
+function applyQuality() {
+  view.setQuality(quality === 'low' || (quality === 'auto' && load('slow', false)) ? 'low' : 'high');
+  pace.bad = 0;
+  labelQuality();
+}
+
+function applySound() {
+  setVolume(sound ? 0.5 : 0);
+  $('sound').innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/>${sound ? '<path d="M17 9a4 4 0 0 1 0 6M19.5 6.5a8 8 0 0 1 0 11"/>' : '<path d="M17 9l5 6M22 9l-5 6"/>'}</svg>`;
+  $('sound').setAttribute('aria-pressed', sound);
+}
+
+const toggleSound = () => {
+  sound = !sound;
+  save('sound', sound);
+  wakeAudio();
+  applySound();
+};
+const toggleHelp = () => ($('helpBox').open ? $('helpBox').close() : $('helpBox').showModal());
+
+function enter(message) {
+  changeProfile({ name: $('name').value.trim() });
+  wakeAudio();
+  if (invited) join(invited);
+  else net.send(message);
+}
+
+$('playForm').onsubmit = (e) => {
+  e.preventDefault();
+  enter({ t: 'quick' });
+};
+$('newRoom').onclick = () => {
+  forgetInvite();
+  enter({ t: 'create' });
+};
+$('codeForm').onsubmit = (e) => {
+  e.preventDefault();
+  const code = $('code').value.trim();
+  if (code) join(code);
+};
+$('carPrev').onclick = () => changeProfile({ car: (me.car + CARS.length - 1) % CARS.length });
+$('carNext').onclick = () => changeProfile({ car: (me.car + 1) % CARS.length });
+$('leave').onclick = $('quit').onclick = () => {
+  net.send({ t: 'leave' });
+  leaveRoom();
+};
+$('start').onclick = () => {
+  wakeAudio();
+  net.send({ t: 'start' });
+};
+$('copy').onclick = async () => {
+  $('link').select();
+  try {
+    await navigator.clipboard.writeText($('link').value);
+  } catch {
+    document.execCommand('copy'); // plain http on the local network has no clipboard API
+  }
+  toast('Link kopyalandı.');
+};
+$('again').onclick = () => ($('results').hidden = true);
+$('help').onclick = toggleHelp;
+$('sound').onclick = toggleSound;
+$('quality').onclick = () => {
+  quality = { auto: 'high', high: 'low', low: 'auto' }[quality];
+  save('quality', quality);
+  applyQuality();
+};
+
+initInput({
+  isActive: () => !!race && !$('helpBox').open,
+  onKey(code) {
+    if (code === 'KeyM') toggleSound();
+    else if (code === 'KeyH') toggleHelp();
+    else if (/^Digit[1-8]$/.test(code) && room) say(Number(code[5]) - 1);
+    else if (race && !race.driving && (code === 'ArrowLeft' || code === 'ArrowRight')) race.watch(code === 'ArrowLeft' ? -1 : 1);
+    else return false;
+    return true;
+  },
+});
+
+for (const type of ['keydown', 'pointerdown']) addEventListener(type, wakeAudio);
+
+// a friend's link pasted into this tab changes only the part after #
+addEventListener('hashchange', () => {
+  const code = location.hash.slice(1).toUpperCase();
+  if (code && code !== room?.code) join(code);
+});
+
+let resizeTimer = 0;
+addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => view.fit(), 200);
+});
+
+buildColors((color) => changeProfile({ color }));
+buildLobby({ onOpt: (o) => net.send({ t: 'opts', ...o }), onSay: say });
+buildHelp();
+$('name').value = me.name;
+markColor(me.color);
+applyQuality();
+applySound();
+backdrop('desk');
+requestAnimationFrame(frame);

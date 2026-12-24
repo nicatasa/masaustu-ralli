@@ -1,0 +1,286 @@
+/** Connections, rooms and the clock that drives every running race. */
+import { randomUUID } from 'node:crypto';
+import { WebSocketServer } from 'ws';
+import { CARS, COLORS, PHRASES } from '../shared/catalog.js';
+import { Room, randomCar } from './room.js';
+import { LATE_MS, Stalls } from './stalls.js';
+
+const LETTERS = 'ABCDEFHKLMNPRSTUXYZ';
+const MAX_ROOMS = 60;
+const MAX_CLIENTS = 300;
+const COMEBACK_MS = 25_000;
+const MSG_PER_SECOND = 200;
+const GRACE_MS = 6; // after a stall: read the waiting inputs first, then catch up
+const MAX_BACKLOG = 64 * 1024;
+const DEAD_BACKLOG = 1024 * 1024; // the other side stopped reading
+const MAX_PER_ADDRESS = 40; // open sockets plus seats kept for people who dropped; a whole office may share one address
+
+const int = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : null);
+export const cleanName = (v) => (typeof v === 'string' ? v.replace(/[\p{C}<>]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 14).trim() : '');
+
+export class Hub {
+  constructor(records, urls = []) {
+    this.records = records;
+    this.urls = urls;
+    this.rooms = new Map();
+    this.players = new Map(); // by token
+    this.nextId = 1;
+    this.clock = null;
+  }
+
+  attach(server) {
+    this.wss = new WebSocketServer({ server, path: '/ws', maxPayload: 1024, verifyClient: ({ origin, req }) => sameHost(origin, req.headers.host) });
+    this.wss.on('error', () => {}); // reported by the http server
+    this.wss.on('connection', (ws, req) => {
+      ws.on('error', () => ws.terminate()); // first: an unhandled socket error would stop the process
+      ws.address = req.socket.remoteAddress;
+      if (this.wss.clients.size > MAX_CLIENTS || this.fromAddress(ws.address) > MAX_PER_ADDRESS) return ws.terminate();
+      ws.alive = true;
+      ws.on('pong', () => (ws.alive = true));
+      this.welcome(ws);
+    });
+    this.pulse = setInterval(() => {
+      for (const ws of this.wss.clients) {
+        if (!ws.alive) ws.terminate();
+        ws.alive = false;
+        ws.ping();
+      }
+    }, 15_000);
+    this.pulse.unref();
+  }
+
+  close() {
+    clearInterval(this.pulse);
+    clearTimeout(this.clock);
+    for (const p of this.players.values()) clearTimeout(p.bye);
+    for (const ws of this.wss?.clients ?? []) ws.terminate();
+    this.wss?.close();
+  }
+
+  fromAddress(address) {
+    const open = [...this.wss.clients].filter((c) => c.address === address).length;
+    const kept = [...this.players.values()].filter((p) => !p.ws && p.address === address).length;
+    return open + kept;
+  }
+
+  welcome(ws) {
+    let player = null;
+    let budget = MSG_PER_SECOND;
+    let since = Date.now();
+    ws.on('message', (data) => {
+      const now = Date.now();
+      if (now - since > 1000) {
+        since = now;
+        budget = MSG_PER_SECOND;
+      }
+      if (--budget < 0) return;
+      let msg;
+      try {
+        msg = JSON.parse(data);
+      } catch {
+        return; // not ours, ignore
+      }
+      if (!msg || typeof msg !== 'object') return;
+      try {
+        if (Array.isArray(msg)) {
+          const [seq, steer, keys] = msg;
+          if (player?.room && int(seq, 1, 1e9) !== null && int(steer, -100, 100) !== null && int(keys, 0, 31) !== null) player.room.input(player, seq, steer, keys);
+        } else if (msg.t === 'hello') player ??= this.hello(ws, msg);
+        else if (player && player.ws === ws) this.handle(player, msg);
+      } catch (err) {
+        console.error('Mesaj emal olunmadı:', err); // one bad message must not stop everybody's game
+      }
+    });
+    ws.on('close', () => player && player.ws === ws && this.lost(player));
+  }
+
+  hello(ws, msg) {
+    let player = typeof msg.token === 'string' ? this.players.get(msg.token) : null;
+    if (player) {
+      clearTimeout(player.bye);
+      if (player.ws) {
+        player.sendRaw('{"t":"moved"}');
+        player.ws.close(4000);
+      }
+    } else {
+      player = { id: this.nextId++, token: randomUUID(), name: '', car: randomCar(), color: 0, room: null, saidAt: 0 };
+      player.sendRaw = (text, droppable = false) => {
+        const { ws: sock } = player;
+        if (sock?.readyState !== 1 || (droppable && sock.bufferedAmount > MAX_BACKLOG)) return;
+        if (sock.bufferedAmount > DEAD_BACKLOG) return void sock.terminate();
+        sock.send(text);
+      };
+      player.send = (m) => player.sendRaw(JSON.stringify(m));
+      this.players.set(player.token, player);
+    }
+    player.ws = ws;
+    player.address = ws.address;
+    this.profile(player, msg);
+    player.send({ t: 'welcome', id: player.id, token: player.token, room: player.room?.code ?? null, urls: this.urls, records: this.records.data, rooms: this.list() });
+    player.room?.resume(player);
+    return player;
+  }
+
+  lost(player) {
+    player.ws = null;
+    player.room?.detach(player);
+    player.bye = setTimeout(() => {
+      this.leave(player);
+      this.players.delete(player.token);
+    }, COMEBACK_MS);
+    this.announce();
+  }
+
+  profile(player, { name, car, color }) {
+    player.name = cleanName(name) || player.name || `Qonaq ${player.id}`;
+    player.car = int(car, 0, CARS.length - 1) ?? player.car;
+    player.color = int(color, 0, COLORS.length - 1) ?? player.color;
+  }
+
+  handle(player, msg) {
+    const { room } = player;
+    switch (msg.t) {
+      case 'profile':
+        this.profile(player, msg);
+        room?.sync();
+        break;
+      case 'create':
+        this.create(player);
+        break;
+      case 'quick': {
+        const open = [...this.rooms.values()].filter((r) => r.online().length && r.players.size < 12).sort((a, b) => a.racing - b.racing || b.online().length - a.online().length);
+        if (open[0]) this.enter(player, open[0]);
+        else this.create(player);
+        break;
+      }
+      case 'join': {
+        const target = typeof msg.code === 'string' ? this.rooms.get(msg.code.toUpperCase()) : null;
+        if (target) this.enter(player, target);
+        else player.send({ t: 'err', m: 'Bu kodla otaq tapılmadı. Kodu yoxlayın və ya yeni otaq yaradın.' });
+        break;
+      }
+      case 'leave':
+        this.leave(player);
+        this.announce();
+        break;
+      case 'opts':
+        if (room?.host === player.id && !room.racing) {
+          room.setOpts(msg);
+          this.announce();
+        }
+        break;
+      case 'start':
+        if (room?.host === player.id) {
+          const problem = room.start();
+          if (problem) player.send({ t: 'err', m: problem });
+          else this.run();
+          this.announce();
+        }
+        break;
+      case 'say': {
+        const now = Date.now();
+        if (room && int(msg.i, 0, PHRASES.length - 1) !== null && now - player.saidAt > 900) {
+          player.saidAt = now;
+          room.cast({ t: 'say', id: player.id, i: msg.i });
+        }
+        break;
+      }
+      case 'stat': {
+        // sent once after a race: shows whether hitches come from the computer or the network
+        const n = ['fps', 'slow', 'frame', 'gaps', 'gap', 'ping', 'frameAt', 'gapAt'].map((k) => int(msg[k], 0, 1e6));
+        if (!room || n.includes(null)) break;
+        const [fps, slow, frame, gaps, gap, ping, frameAt, gapAt] = n;
+        console.log(`[${room.code}] ${player.name}: ${fps} fps | kompüter: ${slow} yavaş kadr, ən uzunu ${frame} ms${slow ? ` (${frameAt}-ci saniyədə)` : ''} | şəbəkə: ${gaps} fasilə, ən uzunu ${gap} ms${gaps ? ` (${gapAt}-ci saniyədə)` : ''}, ping ən çox ${ping} ms`);
+        break;
+      }
+      case 'ping':
+        if (Number.isFinite(msg.c)) player.send({ t: 'pong', c: msg.c });
+        break;
+      default:
+    }
+  }
+
+  create(player) {
+    if (this.rooms.size >= MAX_ROOMS) return player.send({ t: 'err', m: 'Server doludur. Açıq otaqlardan birinə qoşulun.' });
+    let code;
+    do code = Array.from({ length: 4 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join('');
+    while (this.rooms.has(code));
+    const room = new Room(code, this.records);
+    this.rooms.set(code, room);
+    this.enter(player, room);
+  }
+
+  enter(player, room) {
+    if (player.room === room) return room.sync();
+    this.leave(player);
+    if (!room.add(player)) player.send({ t: 'err', m: 'Otaq doludur (12 nəfər).' });
+    this.announce();
+  }
+
+  leave(player) {
+    const { room } = player;
+    if (!room) return;
+    room.remove(player);
+    if (!room.players.size) this.rooms.delete(room.code);
+  }
+
+  list() {
+    return [...this.rooms.values()].filter((r) => r.online().length).map((r) => r.summary());
+  }
+
+  /** People on the front page see rooms open and fill up live. */
+  announce() {
+    const text = JSON.stringify({ t: 'rooms', l: this.list() });
+    for (const p of this.players.values()) if (p.ws && !p.room) p.sendRaw(text);
+  }
+
+  run() {
+    if (this.clock) return;
+    const stalls = new Stalls();
+    let last = performance.now();
+    let work = process.cpuUsage();
+    let graced = false;
+    const loop = () => {
+      const now = performance.now();
+      if (now - last > LATE_MS && !graced) {
+        const used = process.cpuUsage(work);
+        stalls.add(now - last, (used.user + used.system) / 1000);
+        graced = true;
+        this.clock = setTimeout(loop, GRACE_MS);
+        return;
+      }
+      graced = false;
+      const dt = (now - last) / 1000;
+      last = now;
+      work = process.cpuUsage();
+      let busy = false;
+      for (const room of this.rooms.values()) {
+        if (!room.racing) continue;
+        try {
+          room.advance(dt);
+        } catch (err) {
+          console.error(`Otaq ${room.code} dayandı:`, err);
+          room.world = null;
+          room.cast({ t: 'err', m: 'Yarış serverdəki xətaya görə dayandı. Yenidən başladın.' });
+          room.sync();
+        }
+        if (room.racing) busy = true;
+        else {
+          console.log(`[${room.code}] yarış bitdi | ${stalls.describe()}`);
+          this.announce();
+        }
+      }
+      this.clock = busy ? setTimeout(loop, 4) : null;
+    };
+    this.clock = setTimeout(loop, 4);
+  }
+}
+
+function sameHost(origin, host) {
+  if (!origin) return true; // not a browser
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}

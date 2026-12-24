@@ -1,0 +1,115 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { BOT_PACE, botDrive, makeBrain } from '../shared/bots.js';
+import { DT, GAS, ITEM, USE, addCar, createWorld, packWorld, standings, stepWorld, touch, unpackWorld } from '../shared/sim.js';
+import { TRACK_LIST, getTrack, makeRng, onRoad } from '../shared/tracks.js';
+
+const circuits = TRACK_LIST.filter((t) => !t.arena).map((t) => t.id);
+
+function play({ trackId, mode, laps = 2, bots = 6, seconds = 240, level = 'normal' }) {
+  const rng = makeRng(7);
+  const world = createWorld({ trackId, mode, laps, rng });
+  const [lo, hi] = BOT_PACE[level];
+  const brains = [];
+  for (let i = 0; i < bots; i++) {
+    addCar(world, i + 1, i, bots, lo + rng() * (hi - lo)).bot = true;
+    brains.push(makeBrain(rng));
+  }
+  const seen = {};
+  for (let t = 0; t < seconds * 60 && !world.over; t++) {
+    world.cars.forEach((c, i) => botDrive(world, c, brains[i], DT));
+    stepWorld(world);
+    for (const e of world.events) seen[e.e] = (seen[e.e] ?? 0) + 1;
+    world.events.length = 0;
+  }
+  return { world, seen };
+}
+
+for (const id of circuits) {
+  test(`${id}: props, boxes and start slots are placed sanely`, () => {
+    const t = getTrack(id);
+    for (const s of t.line) assert.ok(s.x > t.half && s.y > t.half && s.x < t.w - t.half && s.y < t.h - t.half, `road leaves the desk at ${s.x | 0},${s.y | 0}`);
+    for (const b of t.boxes) assert.ok(onRoad(t, b.x, b.y));
+    for (const o of t.solids.filter((o) => (o.r ?? o.hw) >= 30)) for (const s of t.line) assert.equal(touch(o, s.x, s.y, t.half - 4), null, `${o.t} stands on the road`);
+  });
+
+  test(`${id}: bots finish a race`, () => {
+    const { world, seen } = play({ trackId: id, mode: 'race' });
+    const done = world.cars.filter((c) => c.fin).length;
+    const best = Math.min(...world.cars.map((c) => c.best || 999));
+    console.log(id, 'length', Math.round(getTrack(id).line.length * 24), 'best lap', best.toFixed(1), 'finished', done, JSON.stringify(seen));
+    assert.ok(done >= 5, `only ${done} finished`);
+    assert.ok(best > 12 && best < 45);
+  });
+}
+
+test('a race nobody drives still ends', () => {
+  const w = createWorld({ trackId: 'desk', laps: 2 });
+  addCar(w, 1, 0, 1);
+  for (let i = 0; i < 200 * 60 && !w.over; i++) stepWorld(w);
+  assert.equal(w.over, true);
+});
+
+test('knockout leaves exactly one car', () => {
+  const { world } = play({ trackId: 'desk', mode: 'knock' });
+  assert.equal(world.over, true);
+  assert.equal(world.cars.filter((c) => !c.out).length, 1);
+});
+
+test('bomb mode ends with one survivor and the bomb changes hands', () => {
+  const { world, seen } = play({ trackId: 'pizza', mode: 'bomb' });
+  console.log('bomb', world.time.toFixed(0), JSON.stringify(seen));
+  assert.equal(world.cars.filter((c) => !c.out).length, 1);
+  assert.ok(seen.pass > 6);
+});
+
+test('a snapshot restores the same world, so prediction starts from the truth', () => {
+  const a = createWorld({ trackId: 'desk' });
+  const b = createWorld({ trackId: 'desk', authority: false });
+  for (const w of [a, b]) for (let i = 1; i <= 3; i++) addCar(w, i, i, 3);
+  for (const c of a.cars) Object.assign(c, { keys: GAS, steer: 0.1 });
+  for (let i = 0; i < 300; i++) stepWorld(a);
+  unpackWorld(b, JSON.parse(JSON.stringify(packWorld(a))));
+  for (let i = 0; i < 10; i++) {
+    stepWorld(a);
+    stepWorld(b);
+  }
+  a.cars.forEach((c, i) => assert.ok(Math.hypot(c.x - b.cars[i].x, c.y - b.cars[i].y) < 0.5));
+});
+
+test('nobody moves before the countdown ends', () => {
+  const w = createWorld({ trackId: 'desk' });
+  const c = addCar(w, 1, 0, 1);
+  const x = c.x;
+  c.keys = GAS;
+  while (w.time < -0.1) stepWorld(w);
+  assert.equal(c.x, x);
+  for (let i = 0; i < 60; i++) stepWorld(w);
+  assert.ok(c.x > x + 20);
+});
+
+test('a shield takes the hit instead of the driver', () => {
+  const w = createWorld({ trackId: 'desk', items: false });
+  const [a, b] = [addCar(w, 1, 0, 2), addCar(w, 2, 1, 2)];
+  w.time = 1;
+  a.item = ITEM.band;
+  a.keys = USE;
+  Object.assign(b, { x: a.x + 120, y: a.y, shield: 5 });
+  for (let i = 0; i < 30; i++) stepWorld(w);
+  assert.equal(b.spin, 0);
+  assert.equal(b.shield, 0);
+  a.item = ITEM.band;
+  a.was = 0;
+  b.inv = 0;
+  for (let i = 0; i < 30; i++) stepWorld(w);
+  assert.ok(b.spin > 0);
+});
+
+test('standings: finished first, then distance', () => {
+  const w = createWorld({ trackId: 'desk' });
+  const [a, b, c] = [1, 2, 3].map((i) => addCar(w, i, i, 3));
+  a.total = 50;
+  b.total = 90;
+  c.fin = 60;
+  assert.deepEqual(standings(w).map((o) => o.id), [3, 2, 1]);
+});

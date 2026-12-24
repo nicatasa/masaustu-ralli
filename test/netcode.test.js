@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Race } from '../public/js/session.js';
+import { Records } from '../server/records.js';
+import { Room } from '../server/room.js';
+import { botDrive, makeBrain } from '../shared/bots.js';
+import { DT } from '../shared/sim.js';
+import { makeRng } from '../shared/tracks.js';
+
+/**
+ * A real room and a real browser session joined by a simulated line, on a virtual clock.
+ * delay(tick) = how long a message sent at that tick travels, in ticks. Order is kept, as in TCP.
+ */
+function drive({ delay, seconds = 14, onTick = () => {} }) {
+  const room = new Room('TEST', new Records());
+  const down = [];
+  const up = [];
+  let now = 0;
+  const post = (line, data) => line.push({ at: Math.max(line.at(-1)?.at ?? 0, now + delay(now)), data });
+  const player = { id: 1, name: 'Test', car: 0, color: 0, room: null, ws: {}, sendRaw: (text) => post(down, text), send: (m) => post(down, JSON.stringify(m)) };
+  room.add(player);
+  room.setOpts({ fill: 0, items: false, laps: 5 });
+  const rng = makeRng(3);
+  const brain = makeBrain(rng);
+  const jumps = [];
+  const fixes = [];
+  let race = null;
+  let before = null;
+  room.start();
+  for (now = 1; now < seconds * 60; now++) {
+    while (up[0]?.at <= now) room.input(player, ...up.shift().data);
+    room.advance(DT);
+    while (down[0]?.at <= now) {
+      const m = JSON.parse(down.shift().data);
+      if (m.t === 'race') race = new Race(m, 1, (input) => post(up, input), () => { const c = { ...race.me }; botDrive(race.world, c, brain, DT); return { steer: c.steer, keys: c.keys }; });
+      if (m.t === 's') race?.onSnap(m);
+    }
+    if (!race) continue;
+    onTick(now, { race, room, player });
+    race.frame(DT);
+    const p = race.poses()[0];
+    if (before && race.world.time > 0) {
+      jumps.push(Math.hypot(p.x - before.x - p.vx * DT, p.y - before.y - p.vy * DT));
+      fixes.push(race.fix);
+    }
+    before = p;
+  }
+  return { room, race, player, jump: Math.max(...jumps), fix: Math.max(...fixes) };
+}
+
+const stall = (every, length) => (t) => 2 + (t % every < length ? length - (t % every) : 0);
+
+test('steady line: prediction matches the server', () => {
+  assert.ok(drive({ delay: () => 2 }).fix < 1);
+});
+
+test('a 200 ms pause does not throw the own car around', () => {
+  const r = drive({ delay: stall(180, 12) });
+  assert.ok(r.fix < 25, `corrected by ${r.fix.toFixed(0)}`);
+  assert.ok(r.jump < 6, `one frame jumped ${r.jump.toFixed(1)}`);
+});
+
+test('half a second pause stays below a car length', () => {
+  const r = drive({ delay: stall(240, 30) });
+  assert.ok(r.fix < 44, `corrected by ${r.fix.toFixed(0)}`);
+});
+
+test('when the line becomes slower for good, control settles again', () => {
+  const r = drive({ delay: (t) => (t < 420 ? 1 : 9), onTick: (t, s) => { if (t > 600) s.race.fixes = [...(s.race.fixes ?? []), s.race.fix]; } });
+  assert.ok(Math.max(...r.race.fixes) < 2, `still correcting by ${Math.max(...r.race.fixes).toFixed(1)}`);
+  assert.ok(r.player.queue.length < 6);
+});

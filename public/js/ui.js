@@ -1,0 +1,281 @@
+/** Menus, lobby, HUD and results. Text from other people only ever goes through textContent. */
+import { CARS, COLORS, FILL, LAPS, LEVELS, MODES, PHRASES } from '../../shared/catalog.js';
+import { ITEM } from '../../shared/sim.js';
+import { TRACK_LIST, getTrack } from '../../shared/tracks.js';
+import { drawOutline } from './bake.js';
+import { drawCar } from './cars.js';
+import { ITEM_NAMES, itemCanvas } from './icons.js';
+import { makeCanvas } from './paint.js';
+
+export const $ = (id) => document.getElementById(id);
+
+export function el(tag, props = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) k.startsWith('aria') || k === 'role' ? n.setAttribute(k, v) : (n[k] = v);
+  n.append(...kids.filter((k) => k !== null && k !== undefined));
+  return n;
+}
+
+export const formatTime = (s) => (s >= 60 ? `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}` : s.toFixed(2));
+const trackName = (id) => TRACK_LIST.find((t) => t.id === id)?.name ?? '';
+const modeName = (id) => MODES.find((m) => m.id === id)?.name ?? '';
+
+const thumbs = new Map();
+export function carThumb(car, color) {
+  const key = `${car}-${color}`;
+  if (!thumbs.has(key)) {
+    const c = makeCanvas(140, 92);
+    const ctx = c.getContext('2d');
+    ctx.translate(70, 55);
+    drawCar(ctx, car, COLORS[color], 0.45, 2.15);
+    thumbs.set(key, c);
+  }
+  const copy = makeCanvas(140, 92);
+  copy.getContext('2d').drawImage(thumbs.get(key), 0, 0);
+  return copy;
+}
+
+/* ---------- home ---------- */
+
+export function drawGarage(car, color, angle) {
+  const c = $('garage');
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, c.width, c.height);
+  ctx.save();
+  ctx.translate(c.width / 2, c.height * 0.5);
+  ctx.beginPath();
+  ctx.ellipse(6, 10, 150, 104, 0, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(23,64,154,.16)';
+  ctx.fill();
+  drawCar(ctx, car, COLORS[color], angle, 5);
+  ctx.restore();
+  $('carName').textContent = CARS[car].name;
+}
+
+export function buildColors(onPick) {
+  $('colors').replaceChildren(...COLORS.map((c, i) => {
+    const b = el('button', { type: 'button', role: 'radio', 'aria-label': `Rəng ${i + 1}`, onclick: () => onPick(i) });
+    b.style.background = c;
+    return b;
+  }));
+}
+
+export const markColor = (color) => [...$('colors').children].forEach((b, i) => b.setAttribute('aria-checked', i === color));
+
+export function showRooms(list, onJoin) {
+  const items = list.map((r) =>
+    el('li', {}, el('button', { onclick: () => onJoin(r.code) },
+      el('b', { textContent: r.host || r.code }),
+      el('small', { textContent: `${r.racing ? 'Yarış gedir' : 'Gözləyir'}: ${modeName(r.mode)}, ${trackName(r.track)}` }),
+      el('em', { textContent: `${r.count}/${r.max}` }))));
+  $('rooms').replaceChildren(...(items.length ? items : [el('li', { className: 'empty', textContent: 'Hələ açıq otaq yoxdur. «Oyna» düyməsi sizin üçün otaq açacaq.' })]));
+}
+
+export function showRecords(records) {
+  const rows = TRACK_LIST.filter((t) => records[t.id]?.length).map((t) => {
+    const [best] = records[t.id];
+    return el('div', {}, el('span', { textContent: t.name }), el('span', { textContent: best.name }), el('b', { textContent: formatTime(best.s) }));
+  });
+  $('recordSheet').hidden = !rows.length;
+  $('records').replaceChildren(...rows);
+}
+
+/* ---------- lobby ---------- */
+
+let setOpt = () => {};
+
+const segment = (id, options, key) => {
+  $(id).replaceChildren(...options.map(([value, text]) => {
+    const b = el('button', { type: 'button', textContent: text, onclick: () => setOpt({ [key]: value }) });
+    b.dataset.value = String(value);
+    return b;
+  }));
+};
+
+export function buildLobby({ onOpt, onSay }) {
+  setOpt = onOpt;
+  segment('modes', MODES.map((m) => [m.id, m.name]), 'mode');
+  segment('laps', LAPS.map((n) => [n, String(n)]), 'laps');
+  segment('fill', FILL.map((n) => [n, n ? String(n) : 'Botsuz']), 'fill');
+  segment('levels', LEVELS.map((l) => [l.id, l.name]), 'level');
+  segment('items', [[true, 'Var'], [false, 'Yox']], 'items');
+  $('tracks').replaceChildren(...TRACK_LIST.map((t) => {
+    const c = makeCanvas(200, 130);
+    drawOutline(c.getContext('2d'), getTrack(t.id), 200, 130, '#1a2340', null, 9);
+    const b = el('button', { type: 'button', onclick: () => setOpt({ track: t.id }) }, c, t.name);
+    b.dataset.value = t.id;
+    return b;
+  }));
+  $('phrases').replaceChildren(...PHRASES.map((p, i) => el('button', { type: 'button', textContent: p, onclick: () => onSay(i) })));
+}
+
+export function showRoom(room, meId, link) {
+  const host = room.host === meId;
+  const { opts } = room;
+  $('lobby').classList.toggle('guest', !host);
+  $('roomCode').textContent = room.code;
+  $('link').value = link;
+  const rows = [...room.players].sort((a, b) => b.score - a.score).map((p) => {
+    const notes = [p.id === meId && 'siz', p.id === room.host && 'otaq sahibi', !p.on && 'əlaqə kəsilib'].filter(Boolean).join(', ');
+    const li = el('li', { className: p.on ? '' : 'off' }, carThumb(p.car, p.color), el('span', {}, p.name, notes ? el('small', { textContent: ` ${notes}` }) : null), el('em', { textContent: String(p.score), title: 'Bu otaqda yığılan xal' }));
+    li.dataset.id = p.id;
+    return li;
+  });
+  $('players').replaceChildren(...rows);
+  for (const [id, value] of [['modes', opts.mode], ['laps', opts.laps], ['fill', opts.fill], ['levels', opts.level], ['items', opts.items], ['tracks', opts.track]])
+    for (const b of $(id).children) {
+      b.setAttribute('aria-pressed', b.dataset.value === String(value));
+      b.disabled = !host;
+    }
+  $('modeNote').textContent = MODES.find((m) => m.id === opts.mode).note;
+  $('trackNote').textContent = TRACK_LIST.find((t) => t.id === opts.track).note;
+  $('lapsGroup').style.visibility = opts.mode === 'race' ? '' : 'hidden';
+  $('start').hidden = !host;
+  $('waiting').textContent = host ? '' : `Yarışı ${room.players.find((p) => p.id === room.host)?.name ?? 'otaq sahibi'} başladacaq.`;
+}
+
+export function lobbySay(id, text) {
+  const li = [...$('players').children].find((n) => n.dataset.id === String(id));
+  if (!li) return;
+  li.querySelector('q')?.remove();
+  const q = el('q', { textContent: text });
+  li.querySelector('span').append(' ', q);
+  setTimeout(() => q.remove(), 3500);
+}
+
+/* ---------- HUD ---------- */
+
+const set = (id, text) => {
+  const n = $(id);
+  if (n.textContent !== text) n.textContent = text;
+};
+
+let shownItem = -1;
+let bannerTimer = 0;
+
+export function banner(text, ms = 1500) {
+  const b = $('banner');
+  b.textContent = text;
+  b.classList.remove('show');
+  void b.offsetWidth; // restart the animation
+  b.classList.add('show');
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => b.classList.remove('show'), ms);
+}
+
+export function resetHud() {
+  shownItem = -1;
+  $('banner').classList.remove('show');
+  $('order').replaceChildren();
+}
+
+function showItem(item) {
+  if (item === shownItem) return;
+  shownItem = item;
+  $('slot').classList.toggle('full', item > 0);
+  $('slot').firstElementChild.replaceChildren(...(item ? [itemCanvas(item, 64)] : []));
+  set('slotName', ITEM_NAMES[item] ?? '');
+}
+
+export function updateHud(race) {
+  const { world, look, me, meId } = race;
+  const list = race.ranking();
+  const alive = list.filter((c) => !c.out).length;
+  const { mode } = world;
+  const time = Math.max(0, world.time);
+  set('place', me ? (mode === 'bomb' ? String(me.out ? list.indexOf(me) + 1 : alive) : String(list.indexOf(me) + 1)) : '');
+  set('placeOf', me ? (mode === 'bomb' && !me.out ? 'qalıb' : `/${list.length}`) : '');
+  const n = world.track.line.length;
+  const lead = race.me && !race.me.out ? race.me : list[0];
+  if (mode === 'race') {
+    set('lap', `Dövrə ${Math.min(world.laps, Math.max(1, Math.floor(lead.total / n) + 1))}/${world.laps}`);
+    set('clock', formatTime(me?.fin || time));
+  } else if (mode === 'knock') {
+    set('lap', `Sonuncu ${Math.max(0, Math.ceil(world.knock))} san sonra çıxır`);
+    $('lap').classList.toggle('hot', world.knock < 5 && me === list[alive - 1]);
+    set('clock', `${alive} maşın qalıb`);
+  } else {
+    const holder = look.get(world.bomb.id);
+    set('lap', holder ? (world.bomb.id === meId ? 'Bomba səndədir!' : `Bomba: ${holder.name}`) : 'Bomba hazırlanır');
+    $('lap').classList.toggle('hot', world.bomb.id === meId);
+    set('clock', holder ? `${Math.max(0, Math.ceil(world.bomb.fuse))} san` : '');
+  }
+  showItem(race.driving ? me.item : 0);
+  $('slot').hidden = !race.driving || !world.items;
+  const watched = !race.driving && look.get(race.target()?.id);
+  set('watching', watched ? (me?.fin ? 'Finiş! Qalanları gözləyirik.' : `İzləyirsiniz: ${watched.name}. ← → ilə dəyişin.`) : '');
+
+  const order = $('order');
+  while (order.children.length < list.length) order.append(el('li', {}, el('i'), el('span')));
+  list.forEach((c, i) => {
+    const li = order.children[i];
+    const l = look.get(c.id);
+    const cls = `${c.id === meId ? 'me' : ''}${c.out ? ' out' : ''}`;
+    if (li.className !== cls) li.className = cls;
+    if (li.dataset.id === String(c.id)) return;
+    li.dataset.id = c.id;
+    li.firstChild.style.background = l.color;
+    li.lastChild.textContent = l.name;
+  });
+}
+
+const mapCache = { id: '', img: null, to: null };
+export function drawMap(race) {
+  const c = $('map');
+  const ctx = c.getContext('2d');
+  const { track, bomb } = race.world;
+  if (mapCache.id !== track.id) {
+    mapCache.img = makeCanvas(c.width, c.height);
+    mapCache.to = drawOutline(mapCache.img.getContext('2d'), track, c.width, c.height, '#ffffff', 'rgba(0,0,0,.35)', 6);
+    mapCache.id = track.id;
+  }
+  ctx.clearRect(0, 0, c.width, c.height);
+  ctx.drawImage(mapCache.img, 0, 0);
+  for (const car of [...race.world.cars].sort((a) => (a.id === race.meId ? 1 : -1))) {
+    if (car.out) continue;
+    const [x, y] = mapCache.to(car.x, car.y);
+    const mine = car.id === race.meId;
+    ctx.beginPath();
+    ctx.arc(x, y, mine || bomb.id === car.id ? 7 : 5, 0, 6.29);
+    ctx.fillStyle = bomb.id === car.id ? '#e5352b' : race.look.get(car.id).color;
+    ctx.fill();
+    ctx.lineWidth = mine ? 3 : 1.5;
+    ctx.strokeStyle = mine ? '#ffc21f' : '#1a2340';
+    ctx.stroke();
+  }
+}
+
+/* ---------- results, help, messages ---------- */
+
+export function showResults(msg, meId) {
+  const mine = msg.rows.findIndex((r) => r.id === meId);
+  $('resultTitle').textContent = mine === 0 ? 'Qalib sizsiniz!' : `Qalib: ${msg.rows[0].name}`;
+  $('resultRows').replaceChildren(...msg.rows.map((r, i) => {
+    const info = el('small');
+    if (msg.mode === 'race') info.append(r.time ? formatTime(r.time) : 'bitirmədi');
+    else if (r.out) info.append(`${Math.round(r.out)} san dözdü`);
+    if (r.record === 1) info.append(' ', el('mark', { textContent: `Rekord ${formatTime(r.best)}` }));
+    return el('li', { className: r.id === meId ? 'me' : '' }, el('b', { textContent: String(i + 1) }), carThumb(r.car, r.color), el('span', { textContent: r.name }), info, el('em', { textContent: r.pts ? `+${r.pts}` : '' }));
+  }));
+  $('results').hidden = false;
+}
+
+const ITEM_HELP = {
+  [ITEM.coffee]: 'güclü sürətlənmə',
+  [ITEM.spill]: 'arxanıza tökülür, üstündən keçən fırlanır',
+  [ITEM.band]: 'irəli atılır, öndəki maşını izləyir',
+  [ITEM.shield]: 'bir zərbəni saxlayır (9 san)',
+  [ITEM.deadline]: 'sizdən öndə olan hamını yavaşladır',
+};
+
+export function buildHelp() {
+  $('itemHelp').replaceChildren(...Object.entries(ITEM_HELP).map(([i, text]) => el('li', {}, itemCanvas(Number(i), 34), el('b', { textContent: ITEM_NAMES[i] }), text)));
+}
+
+let toastTimer = 0;
+export function toast(text) {
+  $('toast').textContent = text;
+  $('toast').hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => ($('toast').hidden = true), 3800);
+}

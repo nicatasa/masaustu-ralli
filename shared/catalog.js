@@ -1,0 +1,29 @@
+/** Choices shown in the menus and checked by the server. */
+export const CARS = [
+  { id: 'yeddi', name: 'Yeddi' },
+  { id: 'badimcan', name: 'Badımcan taksi' },
+  { id: 'niva', name: 'Niva' },
+  { id: 'marsrut', name: 'Marşrut' },
+  { id: 'formula', name: 'Bolid' },
+  { id: 'kabrio', name: 'Kabrio' },
+];
+
+export const COLORS = ['#e5352b', '#ffc21f', '#1f6fe0', '#17a35b', '#6d3bb8', '#ff7a1a', '#12b5c9', '#ef4f97', '#f4f4ef', '#2b2f3a'];
+
+export const MODES = [
+  { id: 'race', name: 'Yarış', note: 'Dövrələri birinci bitir.' },
+  { id: 'knock', name: 'Sonuncu çıxır', note: 'Hər 13 saniyədə sonuncu maşın oyundan çıxır.' },
+  { id: 'bomb', name: 'Bomba', note: 'Bombanı toxunub ötür. Səndə partlasa, çıxırsan.' },
+];
+
+export const PHRASES = ['Yol ver!', 'Bağışla!', 'Çata bilməzsən', 'Deadline yanır!', 'Call-dayam', 'Əla!', 'Ay aman!', 'Revanş?'];
+
+export const LAPS = [2, 3, 5];
+export const FILL = [0, 4, 6, 8];
+export const LEVELS = [
+  { id: 'easy', name: 'Asan' },
+  { id: 'normal', name: 'Normal' },
+  { id: 'hard', name: 'Çətin' },
+];
+export const MAX_PLAYERS = 12;
+export const POINTS = [10, 8, 6, 5, 4, 3, 2, 1];

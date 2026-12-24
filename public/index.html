@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="az">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Masaüstü Ralli</title>
+<meta name="description" content="Ofis masasında balaca maşınlarla çoxnəfərlik yarış. Linki açın və oynayın.">
+<meta name="theme-color" content="#1a2340">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/onest-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="js/main.js"></script>
+</head>
+<body data-screen="home">
+<canvas id="game" aria-label="Yarış meydançası"></canvas>
+
+<main id="home" class="screen">
+  <section class="blister">
+    <div class="hook" aria-hidden="true"></div>
+    <h1>Masaüstü<br>Ralli</h1>
+    <div class="bubble">
+      <button class="arrow" id="carPrev" aria-label="Əvvəlki maşın">‹</button>
+      <canvas id="garage" width="560" height="340"></canvas>
+      <button class="arrow" id="carNext" aria-label="Növbəti maşın">›</button>
+      <p id="carName"></p>
+    </div>
+    <div class="swatches" id="colors" role="radiogroup" aria-label="Rəng"></div>
+    <form id="playForm" autocomplete="off">
+      <label for="name">Adınız</label>
+      <input id="name" maxlength="14" placeholder="Məsələn, Nijat" spellcheck="false">
+      <button class="big" id="play">Oyna</button>
+    </form>
+  </section>
+  <section class="side">
+    <div class="sheet">
+      <h2>Otaqlar</h2>
+      <ul id="rooms" class="rooms"></ul>
+      <div class="row">
+        <button class="plain" id="newRoom">Yeni otaq yarat</button>
+        <form id="codeForm" class="code"><input id="code" maxlength="4" placeholder="Kod" aria-label="Otaq kodu" autocomplete="off" spellcheck="false"><button class="plain">Qoşul</button></form>
+      </div>
+    </div>
+    <div class="sheet" id="recordSheet">
+      <h2>Ofis rekordları</h2>
+      <div id="records" class="records"></div>
+    </div>
+  </section>
+</main>
+
+<main id="lobby" class="screen">
+  <section class="sheet crew">
+    <header><h2>Otaq <b id="roomCode"></b></h2><button class="plain" id="leave">Çıx</button></header>
+    <ul id="players"></ul>
+    <div class="invite"><span>Dostları çağırın</span><input id="link" readonly aria-label="Dəvət linki"><button class="plain" id="copy">Kopyala</button></div>
+    <div class="phrases" id="phrases"></div>
+  </section>
+  <section class="sheet setup">
+    <div class="group"><h3>Rejim</h3><div class="seg" id="modes"></div><p class="hint" id="modeNote"></p></div>
+    <div class="group"><h3>Trek</h3><div class="tracks" id="tracks"></div><p class="hint" id="trackNote"></p></div>
+    <div class="pairs">
+      <div class="group" id="lapsGroup"><h3>Dövrə</h3><div class="seg" id="laps"></div></div>
+      <div class="group"><h3>Ən azı neçə maşın</h3><div class="seg" id="fill"></div></div>
+      <div class="group"><h3>Botlar</h3><div class="seg" id="levels"></div></div>
+      <div class="group"><h3>Silahlar</h3><div class="seg" id="items"></div></div>
+    </div>
+    <button class="big" id="start">Yarışı başlat</button>
+    <p class="hint center" id="waiting"></p>
+  </section>
+</main>
+
+<div id="hud" class="hud" hidden>
+  <div class="place"><b id="place"></b><span id="placeOf"></span></div>
+  <div class="top"><div class="chip" id="lap"></div><div class="chip" id="clock"></div></div>
+  <ol id="order" class="order"></ol>
+  <div id="slot" class="slot"><i></i><span id="slotName"></span></div>
+  <canvas id="map" width="220" height="150"></canvas>
+  <p id="banner" class="banner" role="status"></p>
+  <p id="watching" class="watching"></p>
+  <div class="touch"><div><button data-hold="left" aria-label="Sola">‹</button><button data-hold="right" aria-label="Sağa">›</button></div><div><button data-hold="down" aria-label="Əyləc">■</button><button data-hold="use" aria-label="Silah">★</button><button data-hold="drift" aria-label="Drift">≈</button></div></div>
+</div>
+
+<div id="results" class="results" hidden>
+  <section class="sheet"><h2 id="resultTitle"></h2><ol id="resultRows"></ol><button class="big" id="again">Otağa qayıt</button></section>
+</div>
+
+<nav class="tools">
+  <button id="quit">Çıx</button>
+  <button id="help" aria-label="İdarəetmə" title="İdarəetmə (H)">?</button>
+  <button id="sound" aria-label="Səs" title="Səs (M)"></button>
+  <button id="quality" title="Qrafika"></button>
+  <span id="net"></span>
+</nav>
+
+<dialog id="helpBox">
+  <h2>İdarəetmə</h2>
+  <dl>
+    <dt><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> və ya <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>qaz, əyləc, sükan</dd>
+    <dt><kbd>Boşluq</kbd></dt><dd>drift. Döngədə saxlayın: halqa sarı və ya qırmızı olanda buraxın, sürət alacaqsınız</dd>
+    <dt><kbd>Shift</kbd> və ya <kbd>E</kbd></dt><dd>silahı işlət</dd>
+    <dt><kbd>R</kbd></dt><dd>yola qayıt</dd>
+    <dt><kbd>1</kbd>–<kbd>8</kbd></dt><dd>tez söz at</dd>
+    <dt><kbd>M</kbd> <kbd>H</kbd></dt><dd>səs, bu pəncərə</dd>
+  </dl>
+  <h3>Qutulardan çıxanlar</h3>
+  <ul id="itemHelp"></ul>
+  <form method="dialog"><button class="big">Aydındır</button></form>
+</dialog>
+
+<p id="toast" class="toast" role="alert" hidden></p>
+<p id="offline" class="offline" hidden>Serverlə əlaqə kəsildi. Yenidən qoşulur…</p>
+</body>
+</html>
