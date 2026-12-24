@@ -8,7 +8,7 @@ import { initInput, readInput, releaseAll } from './input.js';
 import { Meter } from './meter.js';
 import { Net } from './net.js';
 import { Demo, Race } from './session.js';
-import { $, banner, buildColors, buildHelp, buildLobby, drawGarage, drawMap, lobbySay, markColor, resetHud, showDay, showNews, showResults, showRoom, showRooms, showTargets, toast, updateHud } from './ui.js';
+import { $, banner, buildColors, buildHelp, buildLobby, drawGarage, drawMap, lobbySay, markColor, resetHud, showCup, showDay, showNews, showPause, showResults, showRoom, showRooms, showTargets, toast, updateHud } from './ui.js';
 import { View } from './view.js';
 
 const load = (k, d) => {
@@ -87,14 +87,21 @@ const net = new Net({
     news: (m) => showNews(m, me.name),
     rooms: (m) => showRooms(m.l, join),
     room(m) {
-      room = m;
+      const stopped = room?.cup && !m.cup && !m.racing;
+      room = { ...m, at: performance.now() };
       forgetInvite();
       if (m.solo) return; // no lobby: the run starts at once
       history.replaceState(null, '', `#${m.code}`);
       if (!m.racing && race) race = demo = null; // the race we were showing no longer exists
       showRoom(m, me.id, inviteLink());
-      backdrop(m.opts.track);
+      if (!m.racing) backdrop(m.cup?.next ?? m.opts.track); // else the race itself follows at once
       if (!race) screen('lobby');
+      if (m.cup && $('results').hidden) showCup(m.cup, me.id); // the page was loaded again
+      if (m.cup) showPause(room, me.id, 0);
+      if (stopped) {
+        $('results').hidden = true;
+        toast('Kubok dayandırıldı.');
+      }
     },
     race(m) {
       $('results').hidden = true;
@@ -113,6 +120,7 @@ const net = new Net({
       document.body.classList.toggle('unarmed', !m.items);
       if (m.solo) showTargets(race.ghosts, me.name);
       screen('race');
+      if (m.cup && race.world.time < -3) banner(`${nth(m.cup.n)} yarış: ${TRACK_LIST.find((t) => t.id === m.track).name}`, 1100);
       if (m.helped) banner('Bu cəhd sayılmır, yenidən başlayın', 3000);
       if (!race.me) banner('Yarış gedir, növbətiyə qoşulacaqsınız', 3000);
     },
@@ -140,7 +148,9 @@ const net = new Net({
         return;
       }
       screen('lobby');
-      showResults(m, me.id);
+      if (m.cup) showCup(m.cup, me.id, m);
+      else showResults(m, me.id);
+      if (m.cup && !m.cup.next) return; // the podium has its own sounds
       const [a, b] = m.score ?? [];
       if (m.score ? a !== b && m.rows.find((r) => r.id === me.id)?.team === (a > b ? 1 : 2) : m.rows[0]?.id === me.id) play('win');
     },
@@ -354,6 +364,7 @@ function frame(now) {
     garageAngle += dt * 1.1;
     drawGarage(me.car, me.color, garageAngle);
   }
+  if (room?.cup && !race && frames % 10 === 0) showPause(room, me.id, (now - room.at) / 1000);
   if (frames % 60 === 0) $('net').textContent = race ? `${Math.round(1000 / pace.ms)} fps, ${net.ping} ms` : '';
 }
 
@@ -427,10 +438,11 @@ $('daily').onclick = daily;
 $('restart').onclick = () => net.send({ t: 'daily' });
 $('carPrev').onclick = () => changeProfile({ car: (me.car + CARS.length - 1) % CARS.length });
 $('carNext').onclick = () => changeProfile({ car: (me.car + 1) % CARS.length });
-$('leave').onclick = $('quit').onclick = () => {
+const quit = () => {
   net.send({ t: 'leave' });
   leaveRoom();
 };
+$('leave').onclick = $('quit').onclick = quit;
 $('start').onclick = () => {
   wakeAudio();
   net.send({ t: 'start' });
@@ -445,10 +457,15 @@ $('copy').onclick = async () => {
   toast('Link kopyalandı.');
 };
 $('again').onclick = () => {
+  if (room?.cup) return net.send({ t: 'start' });
   $('results').hidden = true;
   if (!room) daily(); // after the race of the day there is no room to go back to
 };
-$('enough').onclick = () => ($('results').hidden = true);
+$('enough').onclick = () => {
+  if (!room?.cup) $('results').hidden = true;
+  else if (room.host === me.id) net.send({ t: 'stop' });
+  else quit();
+};
 $('help').onclick = toggleHelp;
 $('sound').onclick = toggleSound;
 $('quality').onclick = () => {

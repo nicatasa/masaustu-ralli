@@ -177,7 +177,7 @@ export class Hub {
         player.send(this.news());
         break;
       case 'opts':
-        if (room?.host === player.id && !room.racing) {
+        if (room?.host === player.id && !room.busy) {
           room.setOpts(msg);
           this.announce();
         }
@@ -195,6 +195,9 @@ export class Hub {
           else this.run();
           this.announce();
         }
+        break;
+      case 'stop':
+        if (room?.host === player.id) room.stop();
         break;
       case 'say': {
         const now = Date.now();
@@ -294,17 +297,19 @@ export class Hub {
       work = process.cpuUsage();
       let busy = false;
       for (const room of this.rooms.values()) {
-        if (!room.racing) continue;
+        if (!room.busy) continue;
+        const raced = room.racing;
         try {
           room.advance(dt);
         } catch (err) {
           console.error(`Otaq ${room.code} dayandı:`, err);
-          room.world = null;
+          room.world = room.cup = null;
           room.cast({ t: 'err', m: 'Yarış serverdəki xətaya görə dayandı. Yenidən başladın.' });
           room.sync();
         }
-        if (room.racing) busy = true;
-        else {
+        if (room.busy) busy = true;
+        if (!raced && room.racing) this.announce(); // the next race of a cup
+        if (raced && !room.racing) {
           console.log(`[${room.code}] yarış bitdi | ${room.stalls.describe()}`);
           if (room.solo) for (const p of [...room.players.values()]) this.leave(p);
           this.announce();

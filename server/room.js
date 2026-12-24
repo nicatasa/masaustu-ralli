@@ -4,6 +4,7 @@ import { CARS, COLORS, FILL, LAPS, LEVELS, MAX_PLAYERS, MODES, POINTS, TEAMS } f
 import { DT, USE, addCar, createWorld, packWorld, standings, stepWorld } from '../shared/sim.js';
 import { TRACK_LIST } from '../shared/tracks.js';
 import { Tally } from './awards.js';
+import { Cup, shuffle } from './cup.js';
 import { Stalls } from './stalls.js';
 
 const MAX_LAG = 0.25; // seconds of simulation we are willing to catch up after a stall
@@ -18,8 +19,6 @@ const LOCAL_EVENTS = new Set(['hit', 'bump', 'pad', 'land', 'turbo', 'fall', 'ki
 
 const MATCH_POINTS = { won: 8, draw: 5, lost: 3 }; // and one for every goal
 
-const shuffle = (list) => list.map((v) => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map((p) => p[1]);
-
 export class Room {
   /** office: what is kept between races, { records, daily }. */
   constructor(code, office) {
@@ -30,6 +29,7 @@ export class Room {
     this.opts = { track: 'desk', mode: 'race', laps: 3, fill: 6, level: 'normal', items: true };
     this.circuit = 'desk'; // to come back to after an arena
     this.world = null;
+    this.cup = null; // from its first race to its last
     this.roster = [];
     this.brains = new Map();
     this.stalls = null; // of the current race
@@ -40,6 +40,11 @@ export class Room {
 
   get racing() {
     return !!this.world;
+  }
+
+  /** Racing or between two races of a cup: the options are fixed and the clock has to run. */
+  get busy() {
+    return this.racing || !!this.cup;
   }
 
   get full() {
@@ -140,15 +145,22 @@ export class Room {
 
   start() {
     if (this.racing) return 'Yarış artıq gedir.';
+    if (this.cup) {
+      // the leader starts from the back
+      const place = (r) => this.cup.table.findIndex((o) => o.id === r.id) + 1 || Infinity;
+      this.begin(this.crew(this.roster.filter((r) => r.bot)).sort((a, b) => place(b) - place(a) || 0));
+      return null;
+    }
     const crew = this.crew();
     if (this.teamed && [1, 2].some((t) => !crew.some((c) => c.team === t))) return 'Hər komandada ən azı bir maşın olmalıdır. Bot əlavə edin və ya kimsə o biri komandaya keçsin.';
     if (this.opts.mode !== 'race' && crew.length < 2) return 'Bu rejim üçün ən azı iki maşın lazımdır. Bot əlavə edin.';
+    if (this.opts.mode === 'cup') this.cup = new Cup(this.opts.track);
     this.begin(shuffle(crew));
     return null;
   }
 
   /** Everybody who is here, and bots for the empty places. Two teams are evened out by the bots. */
-  crew() {
+  crew(bots) {
     const { fill } = this.opts;
     const crew = this.online().map(({ id, name, car, color, team }) => ({ id, name, car, color, bot: false, team: this.teamed ? team : 0 }));
     const names = shuffle(BOT_NAMES);
@@ -157,7 +169,11 @@ export class Room {
     const add = (i, team) => crew.push({ id: -1 - i, name: names[i % names.length], car: randomCar(), color: spare[i % spare.length] ?? i % COLORS.length, bot: true, team });
     const inTeam = (t) => crew.filter((c) => c.team === t).length;
     const want = Math.max(inTeam(1), inTeam(2), fill / 2);
-    if (!this.teamed) for (let i = 0; crew.length < fill; i++) add(i, 0);
+    if (bots) {
+      // the same ones as before, but a newcomer may have brought the colour of one
+      const free = spare.filter((i) => !bots.some((b) => b.color === i));
+      for (const b of bots.slice(0, MAX_PLAYERS - crew.length)) crew.push({ ...b, color: used.has(b.color) ? free.shift() ?? b.color : b.color });
+    } else if (!this.teamed) for (let i = 0; crew.length < fill; i++) add(i, 0);
     else if (fill)
       for (let i = 0; crew.length < MAX_PLAYERS; i++) {
         const team = inTeam(1) > inTeam(2) ? 2 : 1;
@@ -172,7 +188,7 @@ export class Room {
   begin(roster) {
     const { track, mode, laps, items, level } = this.opts;
     this.roster = roster;
-    this.world = createWorld({ trackId: track, mode, laps, items });
+    this.world = createWorld({ trackId: this.cup?.next ?? track, mode: this.cup ? 'race' : mode, laps, items });
     this.stalls = new Stalls();
     this.brains.clear();
     const [lo, hi] = BOT_PACE[level];
@@ -191,8 +207,8 @@ export class Room {
   }
 
   raceMsg() {
-    const { track, mode, laps, items } = this.opts;
-    return { t: 'race', track, mode, laps, items, roster: this.roster, snap: packWorld(this.world) };
+    const { track, mode, laps, items } = this.world;
+    return { t: 'race', track: track.id, mode, laps, items, roster: this.roster, snap: packWorld(this.world), cup: this.cup && { n: this.cup.done + 1, of: this.cup.tracks.length } };
   }
 
   sendRace(player) {
@@ -268,8 +284,22 @@ export class Room {
     p.tapped = 0;
   }
 
+  /** Between two races of a cup. While nobody is there the cup waits. */
+  rest(seconds) {
+    if (!this.cup || !this.online().length) return;
+    this.cup.wait -= seconds;
+    if (this.cup.wait <= 0) this.start();
+  }
+
+  /** The host has had enough of the cup. */
+  stop() {
+    if (this.racing || !this.cup) return;
+    this.cup = null;
+    this.sync();
+  }
+
   advance(seconds) {
-    if (!this.world) return;
+    if (!this.world) return void this.rest(seconds);
     this.left = Math.min(MAX_LAG, this.left + seconds);
     while (this.left >= DT && this.world) {
       this.left -= DT;
@@ -311,12 +341,17 @@ export class Room {
       const player = this.players.get(c.id);
       const pts = this.worth(c, i);
       if (player) player.score += pts;
-      const record = !r.bot && !c.helped && world.mode !== 'bomb' && c.best ? this.office.records.add(world.track.id, r.name, c.best) : 0;
-      return { id: c.id, name: r.name, car: r.car, color: r.color, bot: r.bot, time: c.fin, out: c.out, best: c.best, pts, record, team: r.team, goals: c.goals };
+      const clean = !r.bot && !c.helped && c.best > 0;
+      return { id: c.id, name: r.name, car: r.car, color: r.color, bot: r.bot, time: c.fin, out: c.out, best: c.best, pts, record: clean ? Infinity : 0, team: r.team, goals: c.goals };
     });
+    // the fastest lap first: only one of them can be the new record
+    for (const r of rows.filter((x) => x.record).sort((x, y) => x.best - y.best)) r.record = this.office.records.add(world.track.id, r.name, r.best);
+    this.cup?.add(rows);
+    const cup = this.cup?.state();
+    if (!cup?.next) this.cup = null;
     this.world = null;
     this.brains.clear();
-    this.cast({ t: 'results', mode: world.mode, track: world.track.id, rows, awards: this.tally.awards(), score: world.ball?.score });
+    this.cast({ t: 'results', cup, mode: world.mode, track: world.track.id, rows, awards: this.tally.awards(), score: world.ball?.score });
     this.sync();
   }
 
@@ -329,7 +364,7 @@ export class Room {
 
   sync() {
     this.cast({
-      t: 'room', code: this.code, solo: this.solo, host: this.host, opts: this.opts, teamed: this.teamed, racing: this.racing,
+      t: 'room', code: this.code, solo: this.solo, host: this.host, opts: this.opts, teamed: this.teamed, racing: this.racing, cup: this.cup && !this.racing ? this.cup.state() : null,
       players: [...this.players.values()].map(({ id, name, car, color, score, team, ws }) => ({ id, name, car, color, score, team, on: !!ws })),
     });
   }

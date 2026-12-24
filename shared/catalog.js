@@ -25,6 +25,7 @@ export const MODES = [
   { id: 'knock', name: 'Sonuncu çıxır', note: 'Hər 13 saniyədə sonuncu maşın oyundan çıxır.' },
   { id: 'bomb', name: 'Bomba', note: 'Bombanı toxunub ötürün. Sizdə partlasa, çıxırsınız.' },
   { id: 'ball', name: 'Kağız top', note: 'Komanda ilə futbol, 3 dəqiqə. 5 qol vuran dərhal udur.', teams: true, what: 'Oyunu' },
+  { id: 'cup', name: 'Kubok', note: 'Dörd trek dalbadal, xallar toplanır. Birincini siz seçin, qalanı püşk.', what: 'Kuboku' },
 ];
 
 /** color: which of COLORS the cars of the team wear. */

@@ -7,6 +7,7 @@ import { drawOutline } from './bake.js';
 import { drawCar } from './cars.js';
 import { ITEM_NAMES, itemCanvas } from './icons.js';
 import { makeCanvas } from './paint.js';
+import { showPodium } from './podium.js';
 
 export const $ = (id) => document.getElementById(id);
 
@@ -156,7 +157,7 @@ export function showRoom(room, meId, link) {
   for (const b of $('tracks').children) b.hidden = TRACK_LIST.find((t) => t.id === b.dataset.value).arena !== arena;
   $('modeNote').textContent = mode.note;
   $('trackNote').textContent = note;
-  $('lapsGroup').hidden = opts.mode !== 'race';
+  $('lapsGroup').hidden = !['race', 'cup'].includes(opts.mode);
   const { what = 'Yarışı' } = mode;
   $('start').textContent = `${what} başlat`;
   $('start').hidden = !host;
@@ -229,7 +230,7 @@ function showBoard({ ball, time }) {
 
 function showPlaces(race) {
   const { world, look, me, meId } = race;
-  const { solo } = race.msg;
+  const { solo, cup } = race.msg;
   const list = race.ranking();
   const alive = list.filter((c) => !c.out).length;
   const { mode } = world;
@@ -239,7 +240,7 @@ function showPlaces(race) {
   const n = world.track.line.length;
   const lead = race.me && !race.me.out ? race.me : list[0];
   if (mode === 'race') {
-    set('lap', `Dövrə ${Math.min(world.laps, Math.max(1, Math.floor(lead.total / n) + 1))}/${world.laps}`);
+    set('lap', `${cup ? `Kubok ${cup.n}/${cup.of}, d` : 'D'}övrə ${Math.min(world.laps, Math.max(1, Math.floor(lead.total / n) + 1))}/${world.laps}`);
     // the winner is in: whoever still drives has to know that the race is about to close
     const left = race.driving ? timeLeft(world) : Infinity;
     set('clock', left < Infinity ? `Bitməyə ${Math.max(0, Math.ceil(left))} san` : formatTime(me?.fin || time));
@@ -344,9 +345,45 @@ export function showDay({ track, car, time, helped, run, best, record, table }, 
   const rows = table.map((r, i) => ({ ...r, i })).filter((r) => r.i < 8 || r.name === name);
   $('resultRows').replaceChildren(...rows.map((r) => el('li', { className: r.name === name ? 'me' : '' }, el('b', { textContent: String(r.i + 1) }), carThumb(car, r.color), el('span', { textContent: r.name }), el('small', { textContent: formatTime(r.s) }), el('em'))));
   $('awards').replaceChildren();
-  $('again').textContent = 'Yenidən sür';
-  $('enough').hidden = false;
+  resultButtons('Yenidən sür', 'Ana səhifə');
+  $('podium').hidden = true;
   $('results').hidden = false;
+}
+
+/** Without a text there is no button. */
+function resultButtons(main, extra) {
+  for (const [id, text] of [['again', main], ['enough', extra]]) {
+    $(id).textContent = text;
+    $(id).hidden = !text;
+  }
+}
+
+const recordMark = (r) => (r?.record === 1 ? [' ', el('mark', { textContent: `Rekord ${formatTime(r.best)}` })] : []);
+const resultRow = (r, place, mine, info, sum) =>
+  el('li', { className: mine ? 'me' : '' }, el('b', { textContent: place }), carThumb(r.car, r.color), el('span', { textContent: r.name }), el('small', {}, ...info), el('em', { textContent: sum }));
+
+/** Between two races of a cup, and after the last one. msg: the results of the race, missing after a reload. */
+export function showCup(cup, meId, msg = {}) {
+  const [best] = cup.table;
+  $('resultTitle').textContent = cup.next ? `Kubok: ${cup.n}/${cup.of}` : best.id === meId ? 'Kubok sizindir!' : `Kubokun qalibi: ${best.name}`;
+  $('resultNote').textContent = '';
+  $('resultRows').replaceChildren(...cup.table.map((r, i) => resultRow(r, String(i + 1), r.id === meId, [r.pts ? `+${r.pts}` : '', ...recordMark(msg.rows?.find((x) => x.id === r.id))], String(r.total))));
+  $('podium').hidden = !!cup.next;
+  if (cup.next) showAwards(msg);
+  else {
+    $('awards').replaceChildren();
+    resultButtons('Otağa qayıt', '');
+  }
+  $('results').hidden = false;
+  if (!cup.next) showPodium($('podium'), cup.table);
+}
+
+/** What comes next in the cup. Only the host can hurry it up or stop it. */
+export function showPause({ cup, host }, meId, since) {
+  if (host === meId) resultButtons('Növbəti yarışı başlat', 'Kuboku dayandır');
+  else resultButtons('', 'Otaqdan çıx');
+  const won = cup.table.reduce((a, b) => (b.pts > a.pts ? b : a));
+  set('resultNote', `Bu yarışı ${won.name} uddu. Növbəti trek: ${trackName(cup.next)}, ${Math.max(0, Math.ceil(cup.wait - since))} san sonra.`);
 }
 
 function resultTitle({ rows, score }, meId) {
@@ -360,16 +397,15 @@ function resultTitle({ rows, score }, meId) {
 
 export function showResults(msg, meId) {
   $('resultNote').textContent = '';
-  $('again').textContent = 'Otağa qayıt';
-  $('enough').hidden = true;
+  resultButtons('Otağa qayıt', '');
+  $('podium').hidden = true;
   $('resultTitle').textContent = resultTitle(msg, meId);
   $('resultRows').replaceChildren(...msg.rows.map((r, i) => {
-    const info = el('small');
-    if (msg.mode === 'race') info.append(r.time ? formatTime(r.time) : 'bitirmədi');
-    else if (r.goals) info.append(`${r.goals} qol`);
-    else if (r.out) info.append(`${Math.round(r.out)} san dözdü`);
-    if (r.record === 1) info.append(' ', el('mark', { textContent: `Rekord ${formatTime(r.best)}` }));
-    return el('li', { className: r.id === meId ? 'me' : '' }, el('b', { textContent: msg.score ? '' : String(i + 1) }), carThumb(r.car, r.color), el('span', { textContent: r.name }), info, el('em', { textContent: r.pts ? `+${r.pts}` : '' }));
+    let info = '';
+    if (msg.mode === 'race') info = r.time ? formatTime(r.time) : 'bitirmədi';
+    else if (r.goals) info = `${r.goals} qol`;
+    else if (r.out) info = `${Math.round(r.out)} san dözdü`;
+    return resultRow(r, msg.score ? '' : String(i + 1), r.id === meId, [info, ...recordMark(r)], r.pts ? `+${r.pts}` : '');
   }));
   showAwards(msg);
   $('results').hidden = false;
