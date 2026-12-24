@@ -62,7 +62,14 @@ function screen(name) {
   document.body.dataset.screen = name;
   $('hud').hidden = name !== 'race';
   if (name !== 'race') engineSound(null);
+  carry();
 }
+
+/** The buttons at the top move away with the page: on a phone they would cover what is under them. */
+function carry() {
+  document.querySelector('.tools').style.transform = `translateY(${-($(document.body.dataset.screen)?.scrollTop ?? 0)}px)`;
+}
+addEventListener('scroll', carry, { capture: true, passive: true });
 
 /** own: the drawing, if the track is a drawn one. */
 function backdrop(trackId, own) {

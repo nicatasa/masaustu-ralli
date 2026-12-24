@@ -1,12 +1,12 @@
 /** Things that move over the desk and are not cars. Every picture is made once per zoom level and then copied. */
 import { PAW, RING, pawAt } from '../../shared/alive.js';
+import { BALL_R } from '../../shared/ball.js';
 import { clamp } from '../../shared/shapes.js';
 import { makeRng } from '../../shared/tracks.js';
 import { K, disc, makeCanvas, rr, softCanvas, trace } from './paint.js';
 
 const FLAKES = 70;
 const CRUMPLES = 7; // pictures of the paper ball, one after the other they look like tumbling
-const BALL_R = 26;
 const ARM = 1150; // from the paw to where the arm fades out, far beside the desk
 const ARM_H = 150;
 const TOES = [[20, -28], [35, -10], [35, 10], [20, 28]];

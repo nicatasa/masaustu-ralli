@@ -2,7 +2,7 @@
 import { COLORS } from '../../shared/catalog.js';
 import { play } from './audio.js';
 import { drawCar } from './cars.js';
-import { K, box, cylinder, disc, onTop, rr, softCanvas } from './paint.js';
+import { CONFETTI, K, box, cylinder, disc, onTop, rr, softCanvas } from './paint.js';
 
 const W = 1040;
 const H = 470;
@@ -20,7 +20,6 @@ const PILES = [
   { place: 1, x: 178, at: 0.9, tag: '#c9d1de', books: [['BİZNES PLAN', '#4b2f7f', 146], ['PROTOKOL', '#d98a1b', 138]] },
   { place: 0, x: 520, at: 1.8, tag: '#ffc21f', books: [['ƏMƏK MƏCƏLLƏSİ', '#1b7a5a', 156], ['Q4 HESABAT', '#b3262b', 146], ['TƏLİMAT', '#1c4f9c', 150]] },
 ];
-const PAPER = ['#ffc21f', '#ffffff', '#e5352b', '#1f6fe0', '#17a35b'];
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 /** Pictures have their origin in the middle of the front edge at the bottom. */
@@ -118,7 +117,7 @@ let run = 0; // only the latest podium is drawn
 export function showPodium(canvas, best) {
   const ctx = canvas.getContext('2d');
   const { things, tags } = plan(best);
-  const confetti = Array.from({ length: 90 }, (_, i) => ({ x: Math.random() * W, y: -Math.random() * 460 - 10, v: 150 + Math.random() * 130, w: 9 + Math.random() * 8, k: Math.random() * 6, c: PAPER[i % PAPER.length] }));
+  const confetti = Array.from({ length: 90 }, (_, i) => ({ x: Math.random() * W, y: -Math.random() * 460 - 10, v: 150 + Math.random() * 130, w: 9 + Math.random() * 8, k: Math.random() * 6, c: CONFETTI[i % CONFETTI.length] }));
   const party = Math.max(...tags.map((t) => t[3]));
   const mine = ++run;
   const start = performance.now();

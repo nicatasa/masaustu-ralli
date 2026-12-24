@@ -36,17 +36,18 @@ const thumbs = new Map();
 export function carThumb(car, color, crown = false) {
   const key = `${car}-${color}`;
   if (!thumbs.has(key)) {
-    const c = makeCanvas(140, 92);
+    const c = makeCanvas(140, 112);
     const ctx = c.getContext('2d');
-    ctx.translate(70, 55);
+    ctx.translate(70, 67);
     drawCar(ctx, car, COLORS[color], 0.45, 2.15);
     thumbs.set(key, c);
   }
-  const copy = makeCanvas(140, 92);
+  const copy = makeCanvas(140, 112);
+  copy.className = 'thumb';
   const ctx = copy.getContext('2d');
   ctx.drawImage(thumbs.get(key), 0, 0);
   if (crown) {
-    ctx.translate(70, 55);
+    ctx.translate(70, 67);
     crownOn(ctx, car, 0.45, 2.15, 1.6);
     copy.title = 'Həftənin çempionu';
   }

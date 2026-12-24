@@ -3,7 +3,7 @@ import { ITEM } from '../../shared/sim.js';
 import { MARGIN, bakeTrack, drawFloor, drawTiles, lightsOf, paintTiles, snowsOn } from './bake.js';
 import { CarSprites, crownSpot } from './cars.js';
 import { bombCanvas, boxCanvas, crownCanvas, itemCanvas } from './icons.js';
-import { K, makeCanvas } from './paint.js';
+import { CONFETTI, K, makeCanvas } from './paint.js';
 import { Extras } from './scene.js';
 
 const VIEW_AREA = 1320 * 742; // world units visible on every screen, whatever its shape
@@ -14,7 +14,6 @@ const PAINT_MS = 5; // time per frame for painting a new track
 const PUFFS = { high: 110, low: 40 };
 const MAIL = 0.45; // seconds from the sender of an invitation to the guest
 const BIG = 1.6; // cars on the picture of the whole table would be hard to find in their true size
-const PAPER = ['#ffc21f', '#ffffff', '#e5352b', '#1f6fe0', '#17a35b']; // confetti
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -92,7 +91,7 @@ export class View {
     this.band = itemCanvas(ITEM.band, 50 * scale * Math.sqrt(big));
     this.dust = puffSprite('rgba(255,255,255,.75)', scale * big);
     this.fire = puffSprite('rgba(255,170,40,.95)', scale * big);
-    this.paper = PAPER.map((color) => {
+    this.paper = CONFETTI.map((color) => {
       const c = makeCanvas(9 * scale * big, 6 * scale * big);
       const g = c.getContext('2d');
       g.fillStyle = color;
@@ -151,7 +150,7 @@ export class View {
 
   /** look: only this one of the colours. */
   confetti(x, y, n, look) {
-    for (let i = 0; i < n; i++) this.burst(x, y, 1, { speed: 420, kind: 'paper', look: look ?? i % PAPER.length, vz: 130 + Math.random() * 190, life: 0.9 + Math.random() * 0.8, size: 0.8 + Math.random() * 0.7 });
+    for (let i = 0; i < n; i++) this.burst(x, y, 1, { speed: 420, kind: 'paper', look: look ?? i % CONFETTI.length, vz: 130 + Math.random() * 190, life: 0.9 + Math.random() * 0.8, size: 0.8 + Math.random() * 0.7 });
   }
 
   /** An invitation flies from one car to the other. */

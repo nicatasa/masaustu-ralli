@@ -1,5 +1,6 @@
 /** Small drawing kit: oblique projection (height goes up the screen), shaded solids, soft shadows. */
 export const K = 0.6; // how many units up the screen one unit of height is
+export const CONFETTI = ['#ffc21f', '#ffffff', '#e5352b', '#1f6fe0', '#17a35b'];
 
 export function tint(hex, f) {
   const n = parseInt(hex.slice(1), 16);
