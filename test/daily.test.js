@@ -2,11 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Race } from '../public/js/session.js';
 import { Daily } from '../server/daily.js';
-import { Records } from '../server/records.js';
 import { Solo } from '../server/solo.js';
 import { CARS } from '../shared/catalog.js';
 import { TRACK_LIST } from '../shared/tracks.js';
-import { person, playRoom } from './player.js';
+import { office, person, playRoom } from './player.js';
 
 const at = (daily, y, m, d, h = 12) => (daily.now = () => new Date(y, m - 1, d, h));
 const daily = (...date) => { const d = new Daily(); at(d, ...date); return d; };
@@ -59,25 +58,25 @@ test('ghosts: my own best run, the ones just ahead of it and the leader', () => 
 });
 
 function solo() {
-  const office = { records: new Records(), daily: daily(2026, 12, 25) };
-  const room = new Solo('SOLO', office);
+  const kept = { ...office(), daily: daily(2026, 12, 25) };
+  const room = new Solo('SOLO', kept);
   const p = person(1, 'Nigar');
   room.add(p);
   assert.equal(room.start(), null);
-  return { office, room, p };
+  return { kept, room, p };
 }
 
 test('a clean run is kept and becomes the ghost of the next one', () => {
-  const { office, room, p } = solo();
+  const { kept, room, p } = solo();
   const first = p.got('race');
-  const { track, car } = office.daily.today();
+  const { track, car } = kept.daily.today();
   assert.deepEqual([first.track, first.roster.length, first.roster[0].car, first.items], [track, 1, car, false]);
   assert.deepEqual(first.ghosts, []);
   playRoom(room, [p]);
   const { run: mine, time, table } = p.got('results');
   assert.deepEqual([mine.place, mine.better, mine.best], [1, true, time]);
   assert.deepEqual(table.map((r) => r.name), ['Nigar']);
-  const { path } = office.daily.ghosts('Nigar')[0];
+  const { path } = kept.daily.ghosts('Nigar')[0];
   assert.ok(Math.abs(path.length / 3 - time * 10) < 3, `${path.length / 3} places in ${time} s`);
 
   room.start();
@@ -94,13 +93,13 @@ test('a clean run is kept and becomes the ghost of the next one', () => {
 });
 
 test('a run that a bot helped with does not count', () => {
-  const { office, room, p } = solo();
+  const { kept, room, p } = solo();
   playRoom(room, [p], { seconds: 10 });
   room.detach(p);
   room.resume(p);
   playRoom(room, [p]);
   assert.equal(p.got('results').run, null);
-  assert.deepEqual(office.daily.table(), []);
+  assert.deepEqual(kept.daily.table(), []);
 });
 
 test('starting over in the middle of a run is allowed, a double click is not', () => {

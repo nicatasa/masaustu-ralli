@@ -1,8 +1,8 @@
 /** The camera and everything that moves. One canvas, no per-frame allocation of pictures. */
 import { ITEM } from '../../shared/sim.js';
 import { MARGIN, bakeTrack, drawFloor, drawTiles, lightsOf, paintTiles, snowsOn } from './bake.js';
-import { CarSprites } from './cars.js';
-import { bombCanvas, boxCanvas, itemCanvas } from './icons.js';
+import { CarSprites, crownSpot } from './cars.js';
+import { bombCanvas, boxCanvas, crownCanvas, itemCanvas } from './icons.js';
 import { K, makeCanvas } from './paint.js';
 import { Extras } from './scene.js';
 
@@ -84,6 +84,7 @@ export class View {
     this.extras = new Extras(scale);
     this.box = boxCanvas(scale * Math.sqrt(big));
     this.bomb = bombCanvas(scale * big);
+    this.crown = crownCanvas(scale * big);
     this.spill = itemCanvas(ITEM.spill, 62 * scale);
     this.band = itemCanvas(ITEM.band, 50 * scale * Math.sqrt(big));
     this.dust = puffSprite('rgba(255,255,255,.75)', scale * big);
@@ -355,15 +356,18 @@ export class View {
   }
 
   drawCar(p, X, Y, scene) {
-    const { ctx, scale: s } = this;
+    const { ctx, scale: s, big, crown } = this;
     const x = X(p.x);
     const y = Y(p.y);
     if (p.inv > 0 && p.spin <= 0 && Math.floor(scene.time * 12) % 2) ctx.globalAlpha = 0.45;
     const size = p.fall > 0 ? Math.max(0.05, p.fall / 1.1) : 1;
     this.cars.draw(ctx, p.model, p.color, p.a, x, y, p.z, size);
+    if (p.crown && !p.fall) {
+      const [dx, dy] = crownSpot(p.model, p.a);
+      ctx.drawImage(crown, Math.round(x + dx * s * big - crown.width / 2), Math.round(y + (dy - p.z * K) * s * big - (crown.height * 22) / 24));
+    }
     ctx.globalAlpha = 1;
     if (p.fall > 0) return;
-    const { big } = this;
     if (p.shield > 0) {
       ctx.beginPath();
       ctx.arc(x, y - (p.z * K + 7) * s, 32 * s * big, 0, 6.29);

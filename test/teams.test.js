@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Records } from '../server/records.js';
 import { Room } from '../server/room.js';
 import { POINTS } from '../shared/catalog.js';
 import { ITEM, USE, addCar, createWorld, stepWorld } from '../shared/sim.js';
-import { person, playRoom } from './player.js';
+import { office, person, playRoom } from './player.js';
 
 function lobby(names, opts = {}) {
-  const room = new Room('TEST', { records: new Records() });
+  const room = new Room('TEST', office());
   const people = names.map((name, i) => person(i + 1, name));
   for (const p of people) room.add(p);
   room.setOpts({ mode: 'ball', ...opts });

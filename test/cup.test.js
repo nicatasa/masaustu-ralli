@@ -1,15 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Daily } from '../server/daily.js';
 import { Hub } from '../server/hub.js';
-import { Records } from '../server/records.js';
 import { Room } from '../server/room.js';
 import { POINTS } from '../shared/catalog.js';
 import { TRACK_LIST } from '../shared/tracks.js';
-import { person, playRoom } from './player.js';
+import { office, person, playRoom } from './player.js';
 
 function lobby(names, opts = {}) {
-  const room = new Room('TEST', { records: new Records() });
+  const room = new Room('TEST', office());
   const people = names.map((name, i) => person(i + 1, name));
   for (const p of people) room.add(p);
   room.setOpts({ mode: 'cup', track: 'tea', laps: 2, fill: 4, ...opts });
@@ -131,7 +129,7 @@ test('bots make room when more people come than there are places', () => {
 });
 
 test('only between two races the host can stop the cup, and only then the options open again', () => {
-  const hub = new Hub({ records: new Records(), daily: new Daily() });
+  const hub = new Hub(office());
   const [host, guest] = [person(1), person(2)];
   hub.create(host);
   const { room } = host;

@@ -292,8 +292,8 @@ export class Hub {
 
   /** The tables on the front page. */
   news() {
-    const { records, daily } = this.office;
-    return { t: 'news', records: records.data, daily: { ...daily.today(), table: daily.table() } };
+    const { records, daily, week } = this.office;
+    return { t: 'news', records: records.data, daily: { ...daily.today(), table: daily.table() }, week: week.news() };
   }
 
   /** To everybody on the front page. */

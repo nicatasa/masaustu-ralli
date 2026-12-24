@@ -1,15 +1,13 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { Race } from '../public/js/session.js';
-import { Daily } from '../server/daily.js';
 import { startServer } from '../server/index.js';
-import { Records } from '../server/records.js';
 import { Room } from '../server/room.js';
 import { BOT_PACE, botDrive, makeBrain } from '../shared/bots.js';
 import { MAX_POINTS, invent, problem, tidy } from '../shared/drawing.js';
 import { DT, addCar, createWorld, stepWorld, wrapAngle } from '../shared/sim.js';
 import { SPACING, TRACK_LIST, getTrack, makeRng } from '../shared/tracks.js';
-import { connectTo, person, playRoom } from './player.js';
+import { connectTo, office, person, playRoom } from './player.js';
 
 const circuits = TRACK_LIST.filter((t) => !t.arena).map((t) => t.id);
 const copy = (v) => JSON.parse(JSON.stringify(v));
@@ -135,7 +133,6 @@ test('server and browser build the same track once, and old drawings are forgott
   assert.deepEqual([again.line, again.objects, again.boxes], [first.line, first.objects, first.boxes]);
 });
 
-const office = () => ({ records: new Records(), daily: new Daily() });
 
 test('the host draws a track: everybody races on it, and it leaves no records', () => {
   const kept = office();

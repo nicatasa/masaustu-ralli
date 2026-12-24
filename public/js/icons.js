@@ -83,6 +83,50 @@ export const boxCanvas = (s) =>
     disc(ctx, 0, 0, 7, '#ffffff');
   });
 
+/** For the champion of the week, 24 units wide. The origin is the middle of the lower edge. */
+export function drawCrown(ctx, s) {
+  ctx.save();
+  ctx.scale(s, s);
+  ctx.lineJoin = 'round';
+  const front = () => {
+    ctx.beginPath();
+    for (const [x, y] of [[-9.5, -2], [-11.5, -13], [-5.6, -8.5], [0, -16], [5.6, -8.5], [11.5, -13], [9.5, -2]]) ctx.lineTo(x, y);
+    ctx.quadraticCurveTo(0, 2.4, -9.5, -2);
+    ctx.closePath();
+  };
+  const tips = [[-11.5, -14], [0, -17], [11.5, -14]];
+  ctx.strokeStyle = '#5d3a00';
+  ctx.lineWidth = 2.6;
+  front();
+  ctx.stroke();
+  for (const [x, y] of tips) disc(ctx, x, y, 3, '#5d3a00');
+  const gold = ctx.createLinearGradient(-10, 0, 10, 0);
+  gold.addColorStop(0, '#ffd44a');
+  gold.addColorStop(0.35, '#fff0a8');
+  gold.addColorStop(1, '#f2a500');
+  front();
+  ctx.fillStyle = gold;
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(-9.7, -3);
+  ctx.quadraticCurveTo(0, 1.4, 9.7, -3);
+  ctx.strokeStyle = '#d08a00';
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  for (const [x, y] of tips) disc(ctx, x, y, 1.9, '#fff3c4');
+  disc(ctx, 0, -5.4, 2.1, '#e5352b');
+  for (const x of [-5.6, 5.6]) disc(ctx, x, -5, 1.4, '#1f6fe0');
+  ctx.restore();
+}
+
+export function crownCanvas(s) {
+  const c = makeCanvas(30 * s, 24 * s);
+  const ctx = c.getContext('2d');
+  ctx.translate(15 * s, 22 * s);
+  drawCrown(ctx, s);
+  return c;
+}
+
 export function bombCanvas(s) {
   const c = makeCanvas(56 * s, 56 * s);
   const ctx = c.getContext('2d');

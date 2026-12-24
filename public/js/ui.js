@@ -4,8 +4,8 @@ import { AWARDS, CARS, COLORS, FILL, LAPS, LEVELS, MODES, PHRASES, TEAMS, nth, t
 import { ITEM, timeLeft } from '../../shared/sim.js';
 import { TRACK_LIST, getTrack, trackInfo } from '../../shared/tracks.js';
 import { drawOutline } from './bake.js';
-import { drawCar } from './cars.js';
-import { ITEM_NAMES, itemCanvas } from './icons.js';
+import { crownSpot, drawCar } from './cars.js';
+import { ITEM_NAMES, drawCrown, itemCanvas } from './icons.js';
 import { makeCanvas } from './paint.js';
 import { showPodium } from './podium.js';
 import { PAINT } from './props.js';
@@ -23,8 +23,17 @@ export const formatTime = (s) => (s >= 60 ? `${Math.floor(s / 60)}:${(s % 60).to
 const trackName = (id) => trackInfo(id)?.name ?? '';
 const modeName = (id) => MODES.find((m) => m.id === id)?.name ?? '';
 
+/** The crown on a car that is drawn at the origin of the context. */
+function crownOn(ctx, car, angle, s, size) {
+  const [x, y] = crownSpot(car, angle);
+  ctx.save();
+  ctx.translate(x * s, y * s);
+  drawCrown(ctx, size);
+  ctx.restore();
+}
+
 const thumbs = new Map();
-export function carThumb(car, color) {
+export function carThumb(car, color, crown = false) {
   const key = `${car}-${color}`;
   if (!thumbs.has(key)) {
     const c = makeCanvas(140, 92);
@@ -34,13 +43,35 @@ export function carThumb(car, color) {
     thumbs.set(key, c);
   }
   const copy = makeCanvas(140, 92);
-  copy.getContext('2d').drawImage(thumbs.get(key), 0, 0);
+  const ctx = copy.getContext('2d');
+  ctx.drawImage(thumbs.get(key), 0, 0);
+  if (crown) {
+    ctx.translate(70, 55);
+    crownOn(ctx, car, 0.45, 2.15, 1.6);
+    copy.title = 'Həftənin çempionu';
+  }
   return copy;
 }
 
 /* ---------- home ---------- */
 
-export function drawGarage(car, color, angle) {
+/** What the sheet with the tables shows. All tables take the room of the biggest, so that nothing jumps. */
+export function buildTabs() {
+  const tabs = [...$('tabs').children];
+  const show = (tab) => {
+    for (const t of tabs) {
+      t.setAttribute('aria-pressed', t === tab);
+      $(t.dataset.shows).classList.toggle('back', t !== tab);
+    }
+  };
+  for (const t of tabs) t.onclick = () => show(t);
+  show(tabs[0]);
+  const ctx = $('weekArt').getContext('2d');
+  ctx.translate(90, 99);
+  drawCrown(ctx, 4.2);
+}
+
+export function drawGarage(car, color, angle, crown) {
   const c = $('garage');
   const ctx = c.getContext('2d');
   ctx.clearRect(0, 0, c.width, c.height);
@@ -51,6 +82,7 @@ export function drawGarage(car, color, angle) {
   ctx.fillStyle = 'rgba(23,64,154,.16)';
   ctx.fill();
   drawCar(ctx, car, COLORS[color], angle, 5);
+  if (crown) crownOn(ctx, car, angle, 5, 5);
   ctx.restore();
   $('carName').textContent = CARS[car].name;
 }
@@ -76,16 +108,33 @@ export function showRooms(list, onJoin, onWatch) {
 }
 
 /** The tables on the front page. */
-export function showNews({ records, daily }, name) {
+export function showNews({ records, daily, week }, name) {
   showRecords(records);
+  showWeek(week, name);
   const { track, car, table } = daily;
   const map = $('dailyMap');
   map.getContext('2d').clearRect(0, 0, map.width, map.height);
   drawOutline(map.getContext('2d'), getTrack(track), map.width, map.height, '#1a2340', null, 8);
-  $('dailyNote').textContent = `${trackName(track)}, ${CARS[car].name}, 2 dövrə. Hamıya eyni trek, eyni maşın.`;
+  $('dailyTrack').textContent = trackName(track);
+  $('dailyNote').textContent = `${CARS[car].name}, 2 dövrə. Hamıya eyni trek, eyni maşın.`;
   const rows = table.map((r, i) => ({ ...r, i })).filter((r) => r.i < 3 || r.name === name);
   $('dailyTop').replaceChildren(...rows.map((r) => el('div', { className: r.name === name ? 'me' : '' }, el('span', { textContent: `${r.i + 1}. ${r.name}` }), el('b', { textContent: formatTime(r.s) }))));
   if (!rows.length) $('dailyTop').append(el('p', { className: 'empty', textContent: 'Bu gün hələ heç kim sürməyib. Birinci siz olun!' }));
+}
+
+function showWeek({ table, last, crown }, name) {
+  if (last) {
+    $('weekTitle').textContent = `Çempion: ${last.name}`;
+    $('weekNote').textContent = `Keçən həftə ${last.pts} xal yığdı, tac indi onun maşınındadır.`;
+  } else {
+    $('weekTitle').textContent = crown ? `Lider: ${crown}` : 'Tac sahibsizdir';
+    $('weekNote').textContent = crown ? 'Tac indi ondadır. Həftəni kim birinci bitirsə, tac ona qalacaq.' : 'Həftəni birinci bitirən maşınında tac gəzdirəcək.';
+  }
+  const rows = table.map((r, i) => el('div', { className: r.name === name ? 'me' : '' }, el('span', { textContent: `${i + 1}. ${r.name}` }), el('span', { textContent: `${r.races} yarış` }), el('b', { textContent: String(r.pts) })));
+  const list = $('weekTop');
+  list.replaceChildren(...(rows.length ? rows : [el('p', { className: 'empty', textContent: 'Bu həftə hələ heç kimin xalı yoxdur.' })]));
+  const mine = rows.find((r) => r.className);
+  if (mine) list.scrollTop = mine.offsetTop - list.offsetTop - list.clientHeight / 2;
 }
 
 function showRecords(records) {
@@ -93,8 +142,7 @@ function showRecords(records) {
     const [best] = records[t.id];
     return el('div', {}, el('span', { textContent: t.name }), el('span', { textContent: best.name }), el('b', { textContent: formatTime(best.s) }));
   });
-  $('recordSheet').hidden = !rows.length;
-  $('records').replaceChildren(...rows);
+  $('records').replaceChildren(...(rows.length ? rows : [el('p', { className: 'empty', textContent: 'Hələ rekord yoxdur. Birinci siz qoyun!' })]));
 }
 
 /* ---------- lobby ---------- */
@@ -169,7 +217,7 @@ export function buildLobby({ onOpt, onSay, onTeam, onDraw }) {
 export function crewList(room, meId) {
   const row = (p) => {
     const notes = [p.id === meId && 'siz', p.id === room.host && 'otaq sahibi', !p.on ? 'əlaqə kəsilib' : p.away && 'iclasdadır'].filter(Boolean).join(', ');
-    const li = el('li', { className: p.on ? '' : 'off' }, carThumb(p.car, room.teams ? TEAMS[p.team - 1].color : p.color), el('span', {}, p.name, notes ? el('small', { textContent: ` ${notes}` }) : null), el('em', { textContent: String(p.score), title: 'Bu otaqda yığılan xal' }));
+    const li = el('li', { className: p.on ? '' : 'off' }, carThumb(p.car, room.teams ? TEAMS[p.team - 1].color : p.color, p.crown), el('span', {}, p.name, notes ? el('small', { textContent: ` ${notes}` }) : null), el('em', { textContent: String(p.score), title: 'Bu otaqda yığılan xal' }));
     li.dataset.id = p.id;
     return li;
   };
@@ -443,11 +491,20 @@ function cupTitle({ table: [best], score }, meId, teams, rows) {
   return rows.find((r) => r.id === meId)?.team === won ? 'Kubok komandanızındır!' : `Kubokun qalibi: ${teams[won - 1].name}`;
 }
 
+/** What the race has changed in the table of the week. */
+function weekNote(rows, meId) {
+  const mine = rows.find((r) => r.id === meId);
+  if (!mine || rows.filter((r) => !r.bot).length < 2) return '';
+  if (!mine.week) return 'Yarışın çoxunu bot sürdü, xallar həftənin cədvəlinə yazılmadı.';
+  const { place, pts } = mine.week;
+  return place === 1 ? `Həftənin lideri sizsiniz: ${pts} xal.` : `Həftənin cədvəli: ${nth(place)} yer, ${pts} xal.`;
+}
+
 /** Between two races of a cup, and after the last one. msg: the results of the race, or the state of the room after a reload. */
 export function showCup(cup, meId, { teams, ...msg }) {
   $('resultTitle').textContent = cup.next ? `Kubok: ${cup.n}/${cup.of}` : cupTitle(cup, meId, teams, msg.rows);
   showVersus(teams, cup.score);
-  $('resultNote').textContent = '';
+  $('resultNote').textContent = cup.next ? '' : weekNote(msg.rows, meId);
   $('resultRows').replaceChildren(...cup.table.map((r, i) => resultRow(r, String(i + 1), r.id === meId, [r.pts ? `+${r.pts}` : '', ...recordMark(msg.rows?.find((x) => x.id === r.id))], String(r.total))));
   $('podium').hidden = !!cup.next;
   if (cup.next) showAwards(msg);
@@ -491,7 +548,7 @@ function showVersus(teams, score) {
 }
 
 export function showResults(msg, meId) {
-  $('resultNote').textContent = '';
+  $('resultNote').textContent = weekNote(msg.rows, meId);
   resultButtons('Otağa qayıt', '');
   $('podium').hidden = true;
   showVersus(msg.teams, msg.score);

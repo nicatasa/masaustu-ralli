@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { Daily } from './daily.js';
 import { Hub } from './hub.js';
 import { Records } from './records.js';
+import { Week } from './week.js';
 
 export const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const TYPES = {
@@ -60,7 +61,7 @@ function lanAddresses() {
 /** The other files are kept beside the records; null keeps everything in memory. */
 export function startServer(port, recordsFile) {
   const beside = (name) => recordsFile && join(dirname(recordsFile), name);
-  const office = { records: new Records(recordsFile), daily: new Daily(beside('daily.json')) };
+  const office = { records: new Records(recordsFile), daily: new Daily(beside('daily.json')), week: new Week(beside('week.json')) };
   const server = createServer(serve);
   const urls = [];
   const hub = new Hub(office, urls);

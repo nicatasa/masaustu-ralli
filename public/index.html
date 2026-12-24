@@ -32,10 +32,27 @@
     </form>
   </section>
   <section class="side">
-    <div class="sheet daily">
-      <header><canvas id="dailyMap" width="180" height="118"></canvas><div><h2>Günün yarışı</h2><p id="dailyNote"></p></div></header>
-      <div id="dailyTop" class="records"></div>
-      <button class="plain" id="daily">Təkbaşına sür</button>
+    <div class="sheet">
+      <div class="seg" id="tabs">
+        <button type="button" data-shows="dailySheet">Günün yarışı</button>
+        <button type="button" data-shows="weekSheet">Həftə</button>
+        <button type="button" data-shows="recordSheet">Rekordlar</button>
+      </div>
+      <div class="tables">
+        <div id="dailySheet">
+          <header><canvas id="dailyMap" width="180" height="118"></canvas><div><h2 id="dailyTrack"></h2><p id="dailyNote"></p></div></header>
+          <div id="dailyTop" class="records"></div>
+          <button class="plain" id="daily">Təkbaşına sür</button>
+        </div>
+        <div id="weekSheet">
+          <header><canvas id="weekArt" width="180" height="118"></canvas><div><h2 id="weekTitle"></h2><p id="weekNote"></p></div></header>
+          <div id="weekTop" class="records"></div>
+          <p>Ən azı iki nəfərin sürdüyü yarışların xalları.</p>
+        </div>
+        <div id="recordSheet">
+          <div id="records" class="records"></div>
+        </div>
+      </div>
     </div>
     <div class="sheet">
       <h2>Otaqlar</h2>
@@ -45,10 +62,6 @@
         <button class="plain" id="bigScreen" title="Yarış bu ekranda gedir, telefonlar pult olur">Böyük ekran</button>
         <form id="codeForm" class="code"><input id="code" maxlength="4" placeholder="Kod" aria-label="Otaq kodu" autocomplete="off" spellcheck="false"><button class="plain">Qoşul</button></form>
       </div>
-    </div>
-    <div class="sheet" id="recordSheet">
-      <h2>Ofis rekordları</h2>
-      <div id="records" class="records"></div>
     </div>
   </section>
 </main>

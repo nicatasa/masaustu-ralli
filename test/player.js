@@ -1,8 +1,14 @@
 /** Not a test: people without a socket that drive like bots, a virtual clock for their room, and visitors of a real server. */
 import { WebSocket } from 'ws';
+import { Daily } from '../server/daily.js';
+import { Records } from '../server/records.js';
+import { Week } from '../server/week.js';
 import { botDrive, makeBrain } from '../shared/bots.js';
 import { DT } from '../shared/sim.js';
 import { makeRng } from '../shared/tracks.js';
+
+/** What the server keeps between races, here without files. */
+export const office = () => ({ records: new Records(), daily: new Daily(), week: new Week() });
 
 export function person(id, name = `P${id}`) {
   const inbox = [];

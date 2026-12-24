@@ -24,7 +24,7 @@ const ON_A_CALL = PHRASES.indexOf('Call-dayam'); // what the others read when so
 const MATCH_POINTS = { won: 8, draw: 5, lost: 3 }; // and one for every goal
 
 export class Room {
-  /** office: what is kept between races, { records, daily }. */
+  /** office: what is kept between races, { records, daily, week }. */
   constructor(code, office) {
     this.code = code;
     this.office = office;
@@ -151,7 +151,7 @@ export class Room {
     const car = this.world?.cars.find((c) => c.id === id);
     if (!car) return;
     car.bot = true;
-    car.helped = true; // laps from here on are not a personal record
+    if (!car.fin && !car.out) car.helped = true; // laps from here on are not a personal record
     this.brains.set(id, makeBrain());
   }
 
@@ -235,7 +235,8 @@ export class Room {
   /** The cars in the order of the start grid. */
   begin(roster) {
     const { track, own, mode, laps, items, alive, level } = this.opts;
-    this.roster = roster;
+    const { crown } = this.office.week;
+    this.roster = roster.map((r) => ({ ...r, crown: !r.bot && r.name === crown }));
     this.world = createWorld({ trackId: this.cup?.next ?? track, own, mode: this.cup ? 'race' : mode, laps, items, alive });
     this.stalls = new Stalls();
     this.brains.clear();
@@ -319,6 +320,7 @@ export class Room {
   feed(car) {
     const p = this.players.get(car.id);
     if (car.bot || car.fin || !p?.ws) {
+      if (!car.fin && this.world.time > 0) car.led = (car.led ?? 0) + DT; // seconds without a person at the wheel
       if (p?.queue.length) p.ack = p.queue.at(-1)[0];
       if (p) this.unsync(p);
       if (!this.brains.has(car.id)) this.brains.set(car.id, makeBrain());
@@ -383,16 +385,24 @@ export class Room {
 
   finish() {
     const { world } = this;
+    const { records, week } = this.office;
+    const earned = []; // who has earned something for the week: alone against bots nobody does, and a bot at the wheel does not either
     const rows = standings(world).map((c, i) => {
       const r = this.roster.find((x) => x.id === c.id);
       const player = this.players.get(c.id);
       const pts = this.worth(c, i);
       if (player) player.score += pts;
       const clean = !r.bot && !c.helped && c.best > 0 && !world.track.own;
-      return { id: c.id, name: r.name, car: r.car, color: r.color, bot: r.bot, time: c.fin, out: c.out, best: c.best, pts, record: clean ? Infinity : 0, team: r.team, goals: c.goals };
+      const row = { id: c.id, name: r.name, car: r.car, color: r.color, bot: r.bot, time: c.fin, out: c.out, best: c.best, pts, record: clean ? Infinity : 0, team: r.team, goals: c.goals, week: null };
+      if (!r.bot && (c.led ?? 0) * 2 < (c.fin || c.out || world.time)) earned.push(row);
+      return row;
     });
+    if (rows.filter((r) => !r.bot).length > 1) {
+      for (const r of earned) week.add(r.name, r.pts);
+      for (const r of earned) r.week = week.of(r.name);
+    }
     // the fastest lap first: only one of them can be the new record
-    for (const r of rows.filter((x) => x.record).sort((x, y) => x.best - y.best)) r.record = this.office.records.add(world.track.id, r.name, r.best);
+    for (const r of rows.filter((x) => x.record).sort((x, y) => x.best - y.best)) r.record = records.add(world.track.id, r.name, r.best);
     const sums = this.teamed ? [1, 2].map((t) => rows.reduce((s, r) => s + (r.team === t ? r.pts : 0), 0)) : null;
     sums?.forEach((n, i) => (this.sums[i] += n));
     this.cup?.add(rows, sums);
@@ -412,10 +422,11 @@ export class Room {
   }
 
   sync() {
+    const { crown } = this.office.week;
     this.cast({
       t: 'room', code: this.code, solo: this.solo, host: this.host, opts: this.opts, teams: this.teams(), racing: this.racing, cup: this.cup && !this.racing ? this.cup.state() : null,
       screens: this.audience().length - this.online().length,
-      players: [...this.players.values()].map(({ id, name, car, color, score, team, pad, away, ws }) => ({ id, name, car, color, score, team, pad, away: !!away, on: !!ws })),
+      players: [...this.players.values()].map(({ id, name, car, color, score, team, pad, away, ws }) => ({ id, name, car, color, score, team, pad, away: !!away, on: !!ws, crown: name === crown })),
     });
   }
 

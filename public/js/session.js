@@ -18,7 +18,7 @@ class Session {
     this.world = world;
     this.meId = meId;
     const fresh = () => ({ before: null, ex: 0, ey: 0, ea: 0, say: '', sayFor: 0 });
-    this.look = new Map(roster.map((r) => [r.id, { name: r.name, model: r.car, color: COLORS[r.color], bot: r.bot, ...fresh() }]));
+    this.look = new Map(roster.map((r) => [r.id, { name: r.name, model: r.car, color: COLORS[r.color], bot: r.bot, crown: r.crown, ...fresh() }]));
     if (world.ball) this.look.set(world.ball.id, { ...fresh(), roll: 0 });
     this.left = 0;
     this.local = [];
@@ -78,7 +78,7 @@ class Session {
       const l = this.look.get(c.id);
       return {
         ...this.place(c, l), id: c.id, vx: c.vx, vy: c.vy, drift: c.drift, charge: c.charge, boost: c.boost, spin: c.spin, slow: c.slow, shield: c.shield, inv: c.inv, fall: c.fall,
-        name: l.name, model: l.model, color: l.color, bot: l.bot, me: c.id === this.meId, hidden: !!c.out, bomb: bomb.id === c.id ? bomb.fuse : 0, say: l.sayFor > 0 ? l.say : '',
+        name: l.name, model: l.model, color: l.color, bot: l.bot, crown: l.crown, me: c.id === this.meId, hidden: !!c.out, bomb: bomb.id === c.id ? bomb.fuse : 0, say: l.sayFor > 0 ? l.say : '',
       };
     });
   }

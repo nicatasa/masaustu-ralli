@@ -4,11 +4,9 @@ import { PAW, RING, pawAt } from '../shared/alive.js';
 import { botDrive, makeBrain } from '../shared/bots.js';
 import { DT, GAS, addCar, createWorld, packWorld, stepWorld, touch, unpackWorld } from '../shared/sim.js';
 import { TRACK_LIST, getTrack, makeRng, onRoad } from '../shared/tracks.js';
-import { Daily } from '../server/daily.js';
-import { Records } from '../server/records.js';
 import { Room } from '../server/room.js';
 import { Solo } from '../server/solo.js';
-import { person } from './player.js';
+import { office, person } from './player.js';
 
 const circuits = TRACK_LIST.filter((t) => !t.arena).map((t) => t.id);
 
@@ -186,7 +184,6 @@ test('in football the cat goes for the ball', () => {
 });
 
 test('the room can switch it off, the race of the day is always without it', () => {
-  const office = { records: new Records(), daily: new Daily() };
   const start = (room, opts) => {
     const p = person(1, 'Nigar');
     room.add(p);
@@ -194,10 +191,10 @@ test('the room can switch it off, the race of the day is always without it', () 
     room.start();
     return { p, alive: !!room.world.alive, sent: 'al' in p.got('race').snap };
   };
-  const on = start(new Room('AAAA', office), { fill: 0 });
+  const on = start(new Room('AAAA', office()), { fill: 0 });
   assert.deepEqual([on.p.got('room').opts.alive, on.alive, on.sent], [true, true, true]);
-  const off = start(new Room('BBBB', office), { fill: 0, alive: false });
+  const off = start(new Room('BBBB', office()), { fill: 0, alive: false });
   assert.deepEqual([off.p.got('room').opts.alive, off.alive, off.sent], [false, false, false]);
-  const solo = start(new Solo('CCCC', office));
+  const solo = start(new Solo('CCCC', office()));
   assert.deepEqual([solo.alive, solo.sent], [false, false]);
 });

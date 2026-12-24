@@ -1,15 +1,12 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { Daily } from '../server/daily.js';
 import { startServer } from '../server/index.js';
-import { Records } from '../server/records.js';
 import { Room } from '../server/room.js';
 import { Solo } from '../server/solo.js';
 import { PHRASES } from '../shared/catalog.js';
 import { DT } from '../shared/sim.js';
-import { connectTo, person, playRoom } from './player.js';
+import { connectTo, office, person, playRoom } from './player.js';
 
-const office = () => ({ records: new Records(), daily: new Daily() });
 
 function lobby(opts = {}) {
   const kept = office();

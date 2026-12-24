@@ -13,7 +13,7 @@ import { Meter } from './meter.js';
 import { Net } from './net.js';
 import { Demo, Race } from './session.js';
 import { showScreen } from './tv.js';
-import { $, banner, buildColors, buildHelp, buildLobby, drawGarage, drawMap, lobbySay, markColor, resetHud, showCup, showDay, showNews, showPause, showResults, showRoom, showRooms, showTargets, toast, updateHud, winner } from './ui.js';
+import { $, banner, buildColors, buildHelp, buildLobby, buildTabs, drawGarage, drawMap, lobbySay, markColor, resetHud, showCup, showDay, showNews, showPause, showResults, showRoom, showRooms, showTargets, toast, updateHud, winner } from './ui.js';
 import { View } from './view.js';
 
 const load = (k, d) => {
@@ -44,6 +44,7 @@ let invited = location.hash.slice(1).toUpperCase();
 let quality = load('quality', 'auto');
 let meter = null;
 let sound = load('sound', true);
+let crown = null; // the name of the champion of the week
 let closing = 0; // the big screen puts the results away by itself
 const director = new Director();
 const boss = new BossSheet(() => hideGame(false));
@@ -94,6 +95,11 @@ function arrange() {
 
 /* ---------- server messages ---------- */
 
+function news(m) {
+  crown = m.week.crown;
+  showNews(m, me.name);
+}
+
 const net = new Net({
   profile,
   onState: (ok) => ($('offline').hidden = ok),
@@ -101,7 +107,7 @@ const net = new Net({
     welcome(m) {
       me.id = m.id;
       urls = m.urls;
-      showNews(m.news, me.name);
+      news(m.news);
       showRooms(m.rooms, join, watch);
       if (tv) net.send({ t: 'watch', code: room?.code ?? invited });
       else if (invited && me.name) join(invited);
@@ -116,7 +122,7 @@ const net = new Net({
         else join(code);
       }
     },
-    news: (m) => showNews(m, me.name),
+    news,
     rooms: (m) => showRooms(m.l, join, watch),
     room(m) {
       const stopped = room?.cup && !m.cup && !m.racing;
@@ -442,7 +448,7 @@ function frame(now) {
     if (frames % 4 === 0) drawMap(race);
   } else if (document.body.dataset.screen === 'home' && frames % 2 === 0) {
     garageAngle += dt * 1.1;
-    drawGarage(me.car, me.color, garageAngle);
+    drawGarage(me.car, me.color, garageAngle, !!me.name && me.name === crown);
   }
   if (room?.cup && !race && frames % 10 === 0) showPause(room, me.id, (now - room.at) / 1000);
   if (frames % 60 === 0) $('net').textContent = race ? `${Math.round(1000 / pace.ms)} fps, ${net.ping} ms` : '';
@@ -638,6 +644,7 @@ addEventListener('resize', () => {
 buildColors((color) => changeProfile({ color }));
 buildLobby({ onOpt: (o) => net.send({ t: 'opts', ...o }), onSay: say, onTeam: (i) => net.send({ t: 'team', i }), onDraw: draw });
 buildHelp();
+buildTabs();
 $('name').value = me.name;
 markColor(me.color);
 applyQuality();

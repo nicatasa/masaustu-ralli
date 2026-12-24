@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Race } from '../public/js/session.js';
-import { Records } from '../server/records.js';
 import { Room } from '../server/room.js';
 import { botDrive, makeBrain } from '../shared/bots.js';
 import { DT } from '../shared/sim.js';
 import { makeRng } from '../shared/tracks.js';
+import { office } from './player.js';
 
 /**
  * A real room and a real browser session joined by a simulated line, on a virtual clock.
@@ -13,7 +13,7 @@ import { makeRng } from '../shared/tracks.js';
  * away(tick) = is the game hidden behind the spreadsheet?
  */
 function drive({ delay, seconds = 14, onTick = () => {}, opts = {}, crowd = 0, away = () => false }) {
-  const room = new Room('TEST', { records: new Records() });
+  const room = new Room('TEST', office());
   const down = [];
   const up = [];
   let now = 0;

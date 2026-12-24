@@ -7,6 +7,7 @@ const KEEP = 100;
 const GHOSTS = 6;
 const circuits = TRACK_LIST.filter((t) => !t.arena);
 const two = (n) => String(n).padStart(2, '0');
+export const dayOf = (d) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 
 export class Daily extends Store {
   now = () => new Date();
@@ -14,11 +15,10 @@ export class Daily extends Store {
   /** Every circuit in turn, and with each round the cars move on by one, so all pairs come up. */
   today() {
     const d = this.now();
-    const [y, m, date] = [d.getFullYear(), d.getMonth(), d.getDate()];
-    const n = Math.round(Date.UTC(y, m, date) / 864e5);
+    const n = Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5);
     const turn = n % circuits.length;
     const round = Math.floor(n / circuits.length);
-    return { day: `${y}-${two(m + 1)}-${two(date)}`, track: circuits[turn].id, car: (turn + round) % CARS.length };
+    return { day: dayOf(d), track: circuits[turn].id, car: (turn + round) % CARS.length };
   }
 
   /** Best runs of today, fastest first. Older ones are gone, and so are those on a circuit that is no longer today's. */
