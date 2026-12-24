@@ -199,6 +199,34 @@ test('a race report reaches the log with clean numbers', async () => {
   assert.match(mine[0], /58 fps.*140 ms \(12-ci.*410 ms \(30-ci.*25 ms/);
 });
 
+test('the race of the day is private: not in the list, not open to a code, and its result reaches the front page', async () => {
+  const visitor = await client({ name: 'Baxan' });
+  const { daily } = visitor.last.welcome.news;
+  assert.deepEqual(daily.table, []);
+  const a = await client({ name: 'Tək sürən' });
+  a.send({ t: 'daily' });
+  const race = await a.wait('race');
+  assert.equal(race.track, daily.track);
+  const { code, solo } = a.last.room;
+  assert.equal(solo, true);
+  assert.ok(!(await visitor.wait('rooms')).l.some((r) => r.code === code));
+  visitor.send({ t: 'join', code });
+  assert.match((await visitor.wait('err')).m, /tapılmadı/);
+  visitor.send({ t: 'quick' });
+  assert.notEqual((await visitor.wait('room')).code, code);
+  visitor.send({ t: 'leave' });
+  const { world } = app.hub.rooms.get(code);
+  world.cars[0].fin = 41.5;
+  world.time = 50;
+  assert.equal((await a.wait('results')).run.place, 1);
+  await visitor.wait('news', (m) => m.daily.table[0]?.name === 'Tək sürən');
+  assert.equal(app.hub.rooms.has(code), false, 'the room is only there for the run');
+  a.send({ t: 'quick' }); // on the front page again, so any room is open
+  assert.notEqual((await a.wait('room', (r) => !r.solo)).code, code);
+  a.ws.close();
+  visitor.ws.close();
+});
+
 test('a stall is reported only for the races it happened in', async () => {
   const lines = [];
   const real = console.log;

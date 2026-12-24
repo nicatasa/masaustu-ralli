@@ -19,9 +19,10 @@ const LOCAL_EVENTS = new Set(['hit', 'bump', 'pad', 'land', 'turbo', 'fall']); /
 const shuffle = (list) => list.map((v) => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map((p) => p[1]);
 
 export class Room {
-  constructor(code, records) {
+  /** office: what is kept between races, { records, daily }. */
+  constructor(code, office) {
     this.code = code;
-    this.records = records;
+    this.office = office;
     this.players = new Map();
     this.host = 0;
     this.opts = { track: 'desk', mode: 'race', laps: 3, fill: 6, level: 'normal', items: true };
@@ -129,7 +130,7 @@ export class Room {
   start() {
     if (this.racing) return 'Yarış artıq gedir.';
     const people = this.online();
-    const { track, mode, laps, items, fill, level } = this.opts;
+    const { mode, fill } = this.opts;
     const names = shuffle(BOT_NAMES);
     const botCount = Math.max(0, fill - people.length);
     if (mode !== 'race' && people.length + botCount < 2) return 'Bu rejim üçün ən azı iki maşın lazımdır. Bot əlavə edin.';
@@ -138,7 +139,14 @@ export class Room {
     const bots = Array.from({ length: botCount }, (_, i) => ({
       id: -1 - i, name: names[i % names.length], car: Math.floor(Math.random() * CARS.length), color: spare[i % spare.length] ?? i % COLORS.length, bot: true,
     }));
-    this.roster = shuffle([...people.map(({ id, name, car, color }) => ({ id, name, car, color, bot: false })), ...bots]);
+    this.begin(shuffle([...people.map(({ id, name, car, color }) => ({ id, name, car, color, bot: false })), ...bots]));
+    return null;
+  }
+
+  /** The cars in the order of the start grid. */
+  begin(roster) {
+    const { track, mode, laps, items, level } = this.opts;
+    this.roster = roster;
     this.world = createWorld({ trackId: track, mode, laps, items });
     this.stalls = new Stalls();
     this.brains.clear();
@@ -149,17 +157,21 @@ export class Room {
       if (r.bot) this.brains.set(r.id, makeBrain());
     });
     this.tally = new Tally(this.world);
+    const people = this.online();
     for (const p of people) this.takeSeat(p);
     this.left = 0;
     this.ending = 0;
     this.sync();
     for (const p of people) this.sendRace(p);
-    return null;
+  }
+
+  raceMsg() {
+    const { track, mode, laps, items } = this.opts;
+    return { t: 'race', track, mode, laps, items, roster: this.roster, snap: packWorld(this.world) };
   }
 
   sendRace(player) {
-    const { track, mode, laps, items } = this.opts;
-    player.send({ t: 'race', track, mode, laps, items, roster: this.roster, snap: packWorld(this.world) });
+    player.send(this.raceMsg());
   }
 
   input(player, seq, steer, keys) {
@@ -266,12 +278,12 @@ export class Room {
       const player = this.players.get(c.id);
       const pts = POINTS[i] ?? 0;
       if (player) player.score += pts;
-      const record = !r.bot && !c.helped && world.mode !== 'bomb' && c.best ? this.records.add(world.track.id, r.name, c.best) : 0;
+      const record = !r.bot && !c.helped && world.mode !== 'bomb' && c.best ? this.office.records.add(world.track.id, r.name, c.best) : 0;
       return { id: c.id, name: r.name, car: r.car, color: r.color, bot: r.bot, time: c.fin, out: c.out, best: c.best, pts, record };
     });
     this.world = null;
     this.brains.clear();
-    this.cast({ t: 'results', mode: world.mode, track: world.track.id, rows, awards: this.tally.awards(), records: this.records.data });
+    this.cast({ t: 'results', mode: world.mode, track: world.track.id, rows, awards: this.tally.awards() });
     this.sync();
   }
 
@@ -284,7 +296,7 @@ export class Room {
 
   sync() {
     this.cast({
-      t: 'room', code: this.code, host: this.host, opts: this.opts, racing: this.racing,
+      t: 'room', code: this.code, solo: this.solo, host: this.host, opts: this.opts, racing: this.racing,
       players: [...this.players.values()].map(({ id, name, car, color, score, ws }) => ({ id, name, car, color, score, on: !!ws })),
     });
   }

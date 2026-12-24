@@ -8,6 +8,8 @@ const MAX_CATCH_UP = 0.2;
 const MAX_PENDING = 90;
 const STALE_TICKS = 8; // no news for this long: stop guessing that rivals keep turning
 const SNAP_DISTANCE = 260; // a bigger jump is a respawn, show it at once
+const GHOST_RATE = 10; // places a second in the path of a ghost
+const GHOST_JUMP = 120; // more than any car drives between two of them
 
 class Session {
   constructor(world, roster, meId) {
@@ -110,6 +112,7 @@ export class Race extends Session {
     super(world, msg.roster, meId);
     unpackWorld(world, msg.snap);
     this.msg = msg;
+    this.ghosts = (msg.ghosts ?? []).map((g) => ({ ...g, model: msg.roster[0].car, color: COLORS[g.color] }));
     this.send = send;
     this.readInput = readInput;
     this.seq = 0;
@@ -200,6 +203,17 @@ export class Race extends Session {
 
   ranking() {
     return standings(this.world);
+  }
+
+  /** Where colleagues were at this moment of their best runs today. */
+  shadows() {
+    const at = Math.max(0, this.world.time - DT + this.left) * GHOST_RATE;
+    const k = Math.floor(at) * 3;
+    return this.ghosts.filter((g) => k + 5 < g.path.length).map((g) => {
+      const [x, y, a, x2, y2, a2] = g.path.slice(k, k + 6);
+      const t = Math.hypot(x2 - x, y2 - y) > GHOST_JUMP ? 0 : at % 1;
+      return { name: g.name, model: g.model, color: g.color, x: lerp(x, x2, t), y: lerp(y, y2, t), a: a / 100 + wrapAngle((a2 - a) / 100) * t };
+    });
   }
 
   /** Watching: the leader by default, arrows switch. */

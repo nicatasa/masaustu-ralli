@@ -2,8 +2,9 @@
 import { readFile, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { networkInterfaces } from 'node:os';
-import { extname, join, normalize, sep } from 'node:path';
+import { dirname, extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Daily } from './daily.js';
 import { Hub } from './hub.js';
 import { Records } from './records.js';
 
@@ -56,18 +57,20 @@ function lanAddresses() {
     .flatMap(([, list]) => (list ?? []).filter((a) => a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254.')).map((a) => a.address));
 }
 
+/** The other files are kept beside the records; null keeps everything in memory. */
 export function startServer(port, recordsFile) {
-  const records = new Records(recordsFile);
+  const beside = (name) => recordsFile && join(dirname(recordsFile), name);
+  const office = { records: new Records(recordsFile), daily: new Daily(beside('daily.json')) };
   const server = createServer(serve);
   const urls = [];
-  const hub = new Hub(records, urls);
+  const hub = new Hub(office, urls);
   hub.attach(server);
   return new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, () => {
       const real = server.address().port;
       urls.push(...lanAddresses().map((ip) => `http://${ip}:${real}`));
-      resolve({ server, hub, records, port: real, urls });
+      resolve({ server, hub, office, port: real, urls });
     });
   });
 }

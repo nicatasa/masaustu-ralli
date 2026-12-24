@@ -192,7 +192,7 @@ export class View {
 
   /**
    * poses: cars as they should appear now {id,x,y,z,a,vx,vy,name,model,color,me,say,...}
-   * scene: {boxes, ents, bombId, fuse, time}
+   * scene: {boxes, ents, ghosts, time}
    */
   draw(poses, scene, target, dt) {
     const { ctx, canvas, scale: s, baked } = this;
@@ -219,7 +219,11 @@ export class View {
     });
     for (const e of scene.ents) if (e.k === 'spill' && seen(e.x, e.y)) ctx.drawImage(this.spill, X(e.x) - this.spill.width / 2, Y(e.y) - this.spill.height / 2);
 
-    this.cars.warm(poses, WARM_MS);
+    const ghosts = scene.ghosts.filter((g) => seen(g.x, g.y));
+    this.cars.warm([...poses, ...scene.ghosts], WARM_MS);
+    ctx.globalAlpha = 0.42;
+    for (const g of ghosts) this.cars.draw(ctx, g.model, g.color, g.a, X(g.x), Y(g.y));
+    ctx.globalAlpha = 1;
     const shown = poses.filter((p) => !p.hidden && seen(p.x, p.y)).sort((a, b) => a.y - b.y);
     for (const p of shown) if (!p.fall) this.cars.drawShadow(ctx, p.a, X(p.x), Y(p.y), p.z);
     for (const p of shown) this.drawCar(p, X, Y, scene);
@@ -239,7 +243,23 @@ export class View {
     }
     ctx.globalAlpha = 1;
     if (this.quality === 'high' && !calm.matches && snowsOn(this.track)) this.extras.snow(pen);
+    this.drawGhostTags(ghosts, shown, X, Y);
     for (const p of shown.sort((a, b) => a.me - b.me)) this.drawLabels(p, X, Y); // our own name on top of the crowd
+  }
+
+  /** All ghosts start from the same place: a tag is left out while it would lie on another one. */
+  drawGhostTags(ghosts, cars, X, Y) {
+    const { ctx, scale: s } = this;
+    const taken = cars.map((p) => [X(p.x), Y(p.y)]);
+    ctx.globalAlpha = 0.6;
+    for (const g of ghosts) {
+      const [x, y] = [X(g.x), Y(g.y)];
+      if (taken.some(([u, v]) => Math.abs(u - x) < 96 * s && Math.abs(v - y) < 26 * s)) continue;
+      taken.push([x, y]);
+      const t = this.tag(g.name, false);
+      ctx.drawImage(t, Math.round(x - t.width / 2), Math.round(y - 40 * s - t.height));
+    }
+    ctx.globalAlpha = 1;
   }
 
   drawGround(ox, oy) {

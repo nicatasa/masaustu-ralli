@@ -1,5 +1,5 @@
 /** Menus, lobby, HUD and results. Text from other people only ever goes through textContent. */
-import { AWARDS, CARS, COLORS, FILL, LAPS, LEVELS, MODES, PHRASES } from '../../shared/catalog.js';
+import { AWARDS, CARS, COLORS, FILL, LAPS, LEVELS, MODES, PHRASES, nth } from '../../shared/catalog.js';
 import { ITEM, timeLeft } from '../../shared/sim.js';
 import { TRACK_LIST, getTrack } from '../../shared/tracks.js';
 import { drawOutline } from './bake.js';
@@ -71,7 +71,20 @@ export function showRooms(list, onJoin) {
   $('rooms').replaceChildren(...(items.length ? items : [el('li', { className: 'empty', textContent: 'Hələ açıq otaq yoxdur. «Oyna» düyməsi sizin üçün otaq açacaq.' })]));
 }
 
-export function showRecords(records) {
+/** The tables on the front page. */
+export function showNews({ records, daily }, name) {
+  showRecords(records);
+  const { track, car, table } = daily;
+  const map = $('dailyMap');
+  map.getContext('2d').clearRect(0, 0, map.width, map.height);
+  drawOutline(map.getContext('2d'), getTrack(track), map.width, map.height, '#1a2340', null, 8);
+  $('dailyNote').textContent = `${trackName(track)}, ${CARS[car].name}, 2 dövrə. Hamıya eyni trek, eyni maşın.`;
+  const rows = table.map((r, i) => ({ ...r, i })).filter((r) => r.i < 3 || r.name === name);
+  $('dailyTop').replaceChildren(...rows.map((r) => el('div', { className: r.name === name ? 'me' : '' }, el('span', { textContent: `${r.i + 1}. ${r.name}` }), el('b', { textContent: formatTime(r.s) }))));
+  if (!rows.length) $('dailyTop').append(el('p', { className: 'empty', textContent: 'Bu gün hələ heç kim sürməyib. Birinci siz olun!' }));
+}
+
+function showRecords(records) {
   const rows = TRACK_LIST.filter((t) => records[t.id]?.length).map((t) => {
     const [best] = records[t.id];
     return el('div', {}, el('span', { textContent: t.name }), el('span', { textContent: best.name }), el('b', { textContent: formatTime(best.s) }));
@@ -178,14 +191,24 @@ function showItem(item) {
   set('slotName', ITEM_NAMES[item] ?? '');
 }
 
+/** The race of the day has no rivals to list: show the times to beat. */
+export function showTargets(ghosts, name) {
+  $('order').replaceChildren(...ghosts.map((g) => {
+    const dot = el('i');
+    dot.style.background = g.color;
+    return el('li', { className: g.name === name ? 'me' : '' }, dot, el('span', { textContent: g.name === name ? 'Rekordunuz' : `${g.place}. ${g.name}` }), el('b', { textContent: formatTime(g.s) }));
+  }));
+}
+
 export function updateHud(race) {
   const { world, look, me, meId } = race;
+  const { solo } = race.msg;
   const list = race.ranking();
   const alive = list.filter((c) => !c.out).length;
   const { mode } = world;
   const time = Math.max(0, world.time);
-  set('place', me ? (mode === 'bomb' ? String(me.out ? list.indexOf(me) + 1 : alive) : String(list.indexOf(me) + 1)) : '');
-  set('placeOf', me ? (mode === 'bomb' && !me.out ? 'qalıb' : `/${list.length}`) : '');
+  set('place', me && !solo ? (mode === 'bomb' ? String(me.out ? list.indexOf(me) + 1 : alive) : String(list.indexOf(me) + 1)) : '');
+  set('placeOf', me && !solo ? (mode === 'bomb' && !me.out ? 'qalıb' : `/${list.length}`) : '');
   const n = world.track.line.length;
   const lead = race.me && !race.me.out ? race.me : list[0];
   if (mode === 'race') {
@@ -207,7 +230,8 @@ export function updateHud(race) {
   showItem(race.driving ? me.item : 0);
   $('slot').hidden = !race.driving || !world.items;
   const watched = !race.driving && look.get(race.target()?.id);
-  set('watching', watched ? (me?.fin ? 'Finiş! Qalanları gözləyirik.' : `İzləyirsiniz: ${watched.name}. ← → ilə dəyişin.`) : '');
+  set('watching', watched && !solo ? (me?.fin ? 'Finiş! Qalanları gözləyirik.' : `İzləyirsiniz: ${watched.name}. ← → ilə dəyişin.`) : '');
+  if (solo) return;
 
   const order = $('order');
   while (order.children.length < list.length) order.append(el('li', {}, el('i'), el('span')));
@@ -235,6 +259,14 @@ export function drawMap(race) {
   }
   ctx.clearRect(0, 0, c.width, c.height);
   ctx.drawImage(mapCache.img, 0, 0);
+  ctx.globalAlpha = 0.65;
+  for (const g of race.shadows()) {
+    ctx.beginPath();
+    ctx.arc(...mapCache.to(g.x, g.y), 4.5, 0, 6.29);
+    ctx.fillStyle = g.color;
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
   for (const car of [...race.world.cars].sort((a) => (a.id === race.meId ? 1 : -1))) {
     if (car.out) continue;
     const [x, y] = mapCache.to(car.x, car.y);
@@ -251,8 +283,40 @@ export function drawMap(race) {
 
 /* ---------- results, help, messages ---------- */
 
+/** After a run in the race of the day: my time and today's table. */
+export function showDay({ track, car, time, helped, run, best, record, table }, name) {
+  const { place, better } = run ?? {};
+  let title = 'Vaxt bitdi';
+  let note = 'Finişə çatmadınız, bu cəhd cədvələ düşmür.';
+  if (run && better) {
+    title = place === 1 ? 'Günün lideri sizsiniz!' : `Günün ${nth(place)} nəticəsi sizdədir!`;
+    note = `Vaxtınız ${formatTime(time)}.`;
+  } else if (run) {
+    title = `Vaxtınız ${formatTime(time)}`;
+    note = `Ən yaxşınız ${formatTime(run.best)} qalır, ${nth(place)} yer.`;
+  } else if (helped) {
+    title = 'Bu cəhd sayılmadı';
+    note = 'Yarış vaxtı əlaqə kəsildi və maşını bir müddət bot sürdü.';
+  } else if (time) {
+    title = `Vaxtınız ${formatTime(time)}`;
+    note = 'Yarış vaxtı gün dəyişdi. Yeni günün yarışı artıq açıqdır.';
+  }
+  if (record === 1) note += ` ${trackName(track)} üçün yeni dövrə rekordu: ${formatTime(best)}!`;
+  $('resultTitle').textContent = title;
+  $('resultNote').textContent = note;
+  const rows = table.map((r, i) => ({ ...r, i })).filter((r) => r.i < 8 || r.name === name);
+  $('resultRows').replaceChildren(...rows.map((r) => el('li', { className: r.name === name ? 'me' : '' }, el('b', { textContent: String(r.i + 1) }), carThumb(car, r.color), el('span', { textContent: r.name }), el('small', { textContent: formatTime(r.s) }), el('em'))));
+  $('awards').replaceChildren();
+  $('again').textContent = 'Yenidən sür';
+  $('enough').hidden = false;
+  $('results').hidden = false;
+}
+
 export function showResults(msg, meId) {
   const mine = msg.rows.findIndex((r) => r.id === meId);
+  $('resultNote').textContent = '';
+  $('again').textContent = 'Otağa qayıt';
+  $('enough').hidden = true;
   $('resultTitle').textContent = mine === 0 ? 'Qalib sizsiniz!' : `Qalib: ${msg.rows[0].name}`;
   $('resultRows').replaceChildren(...msg.rows.map((r, i) => {
     const info = el('small');

@@ -32,6 +32,11 @@
     </form>
   </section>
   <section class="side">
+    <div class="sheet daily">
+      <header><canvas id="dailyMap" width="180" height="118"></canvas><div><h2>Günün yarışı</h2><p id="dailyNote"></p></div></header>
+      <div id="dailyTop" class="records"></div>
+      <button class="plain" id="daily">Təkbaşına sür</button>
+    </div>
     <div class="sheet">
       <h2>Otaqlar</h2>
       <ul id="rooms" class="rooms"></ul>
@@ -80,11 +85,12 @@
 </div>
 
 <div id="results" class="results" hidden>
-  <section class="sheet"><h2 id="resultTitle"></h2><ol id="resultRows"></ol><ul id="awards" class="awards"></ul><button class="big" id="again">Otağa qayıt</button></section>
+  <section class="sheet"><h2 id="resultTitle"></h2><p id="resultNote" class="hint"></p><ol id="resultRows"></ol><ul id="awards" class="awards"></ul><button class="big" id="again">Otağa qayıt</button><button class="plain" id="enough" hidden>Ana səhifə</button></section>
 </div>
 
 <nav class="tools">
   <button id="quit">Çıx</button>
+  <button id="restart" title="Yenidən başla (Y)">Yenidən</button>
   <button id="help" aria-label="İdarəetmə" title="İdarəetmə (H)">?</button>
   <button id="sound" aria-label="Səs" title="Səs (M)"></button>
   <button id="quality" title="Qrafika"></button>

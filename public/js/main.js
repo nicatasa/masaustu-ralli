@@ -7,7 +7,7 @@ import { initInput, readInput, releaseAll } from './input.js';
 import { Meter } from './meter.js';
 import { Net } from './net.js';
 import { Demo, Race } from './session.js';
-import { $, banner, buildColors, buildHelp, buildLobby, drawGarage, drawMap, lobbySay, markColor, resetHud, showRecords, showResults, showRoom, showRooms, toast, updateHud } from './ui.js';
+import { $, banner, buildColors, buildHelp, buildLobby, drawGarage, drawMap, lobbySay, markColor, resetHud, showDay, showNews, showResults, showRoom, showRooms, showTargets, toast, updateHud } from './ui.js';
 import { View } from './view.js';
 
 const load = (k, d) => {
@@ -69,7 +69,7 @@ const net = new Net({
     welcome(m) {
       me.id = m.id;
       urls = m.urls;
-      showRecords(m.records);
+      showNews(m.news, me.name);
       showRooms(m.rooms, join);
       if (invited && me.name) join(invited);
       else if (invited) {
@@ -77,15 +77,18 @@ const net = new Net({
         $('name').focus();
       } else if (room && m.room !== room.code) {
         // we were away for too long or the server restarted: try to walk back in
-        const { code } = room;
+        const { code, solo } = room;
         leaveRoom();
-        join(code);
+        if (solo) toast('Əlaqə kəsildi, bu cəhd sayılmır. Yenidən başlayın.');
+        else join(code);
       }
     },
+    news: (m) => showNews(m, me.name),
     rooms: (m) => showRooms(m.l, join),
     room(m) {
       room = m;
       forgetInvite();
+      if (m.solo) return; // no lobby: the run starts at once
       history.replaceState(null, '', `#${m.code}`);
       if (!m.racing && race) race = demo = null; // the race we were showing no longer exists
       showRoom(m, me.id, inviteLink());
@@ -103,7 +106,11 @@ const net = new Net({
       resetHud();
       counted = 99;
       lapShown = 0;
+      document.body.classList.toggle('solo', !!m.solo);
+      document.body.classList.toggle('unarmed', !m.items);
+      if (m.solo) showTargets(race.ghosts, me.name);
       screen('race');
+      if (m.helped) banner('Bu cəhd sayılmır, yenidən başlayın', 3000);
       if (!race.me) banner('Yarış gedir, növbətiyə qoşulacaqsınız', 3000);
     },
     s(m) {
@@ -121,9 +128,16 @@ const net = new Net({
       if (race?.me) net.send(meter.report());
       race = null;
       demo = null;
+      if (m.solo) {
+        room = null; // the room was there for this run only
+        backdrop(m.track);
+        screen('home');
+        showDay(m, me.name);
+        if (m.run?.better) play('win');
+        return;
+      }
       screen('lobby');
       showResults(m, me.id);
-      showRecords(m.records);
       if (m.rows[0]?.id === me.id) play('win');
     },
     err(m) {
@@ -301,7 +315,7 @@ function frame(now) {
     session.frame(Math.min(0.25, raw));
     for (const e of session.takeEvents()) localEvent(e, session);
     const { world } = session;
-    view.draw(session.poses(), { boxes: world.items ? world.boxes : [], ents: world.ents, time: now / 1000 }, session.target(), dt);
+    view.draw(session.poses(), { boxes: world.items ? world.boxes : [], ents: world.ents, ghosts: race ? race.shadows() : [], time: now / 1000 }, session.target(), dt);
   }
   if (race) {
     countdown();
@@ -373,6 +387,16 @@ $('codeForm').onsubmit = (e) => {
   const code = $('code').value.trim();
   if (code) join(code);
 };
+const daily = () => {
+  if ($('name').value.trim()) {
+    forgetInvite();
+    return enter({ t: 'daily' });
+  }
+  toast('Cədvəl adla gedir: əvvəlcə adınızı yazın.');
+  $('name').focus();
+};
+$('daily').onclick = daily;
+$('restart').onclick = () => net.send({ t: 'daily' });
 $('carPrev').onclick = () => changeProfile({ car: (me.car + CARS.length - 1) % CARS.length });
 $('carNext').onclick = () => changeProfile({ car: (me.car + 1) % CARS.length });
 $('leave').onclick = $('quit').onclick = () => {
@@ -392,7 +416,11 @@ $('copy').onclick = async () => {
   }
   toast('Link kopyalandı.');
 };
-$('again').onclick = () => ($('results').hidden = true);
+$('again').onclick = () => {
+  $('results').hidden = true;
+  if (!room) daily(); // after the race of the day there is no room to go back to
+};
+$('enough').onclick = () => ($('results').hidden = true);
 $('help').onclick = toggleHelp;
 $('sound').onclick = toggleSound;
 $('quality').onclick = () => {
@@ -407,6 +435,7 @@ initInput({
   onKey(code) {
     if (code === 'KeyM') toggleSound();
     else if (code === 'KeyH') toggleHelp();
+    else if (code === 'KeyY' && room?.solo) net.send({ t: 'daily' });
     else if (/^Digit[1-8]$/.test(code) && room) say(Number(code[5]) - 1);
     else if (race && !race.driving && (code === 'ArrowLeft' || code === 'ArrowRight')) race.watch(code === 'ArrowLeft' ? -1 : 1);
     else return false;

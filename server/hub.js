@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { CARS, COLORS, MAX_PLAYERS, PHRASES } from '../shared/catalog.js';
 import { Room, randomCar } from './room.js';
+import { Solo } from './solo.js';
 import { LATE_MS } from './stalls.js';
 
 const LETTERS = 'ABCDEFHKLMNPRSTUXYZ';
@@ -19,8 +20,9 @@ const int = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : null
 export const cleanName = (v) => (typeof v === 'string' ? v.replace(/[\p{C}<>]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 14).trim() : '');
 
 export class Hub {
-  constructor(records, urls = []) {
-    this.records = records;
+  constructor(office, urls = []) {
+    this.office = office;
+    this.day = office.daily.today().day;
     this.urls = urls;
     this.rooms = new Map();
     this.players = new Map(); // by token
@@ -45,6 +47,9 @@ export class Hub {
         ws.alive = false;
         ws.ping();
       }
+      const { day } = this.office.daily.today();
+      if (day !== this.day) this.tell(this.news()); // a page left open overnight
+      this.day = day;
     }, 15_000);
     this.pulse.unref();
   }
@@ -116,7 +121,7 @@ export class Hub {
     player.ws = ws;
     player.address = ws.address;
     this.profile(player, msg);
-    player.send({ t: 'welcome', id: player.id, token: player.token, room: player.room?.code ?? null, urls: this.urls, records: this.records.data, rooms: this.list() });
+    player.send({ t: 'welcome', id: player.id, token: player.token, room: player.room?.code ?? null, urls: this.urls, rooms: this.list(), news: this.news() });
     if (player.room) {
       player.room.resume(player);
       this.announce(); // a room nobody is in is not listed, so it may have just come back
@@ -151,6 +156,9 @@ export class Hub {
       case 'create':
         this.create(player);
         break;
+      case 'daily':
+        this.solo(player);
+        break;
       case 'quick': {
         const open = [...this.rooms.values()].filter((r) => r.online().length && !r.full).sort((a, b) => a.racing - b.racing || b.online().length - a.online().length);
         if (open[0]) this.enter(player, open[0]);
@@ -159,13 +167,14 @@ export class Hub {
       }
       case 'join': {
         const target = typeof msg.code === 'string' ? this.rooms.get(msg.code.toUpperCase()) : null;
-        if (target) this.enter(player, target);
+        if (target && !target.solo) this.enter(player, target);
         else player.send({ t: 'err', m: 'Bu kodla otaq tapılmadı. Kodu yoxlayın və ya yeni otaq yaradın.' });
         break;
       }
       case 'leave':
         this.leave(player);
         this.announce();
+        player.send(this.news());
         break;
       case 'opts':
         if (room?.host === player.id && !room.racing) {
@@ -204,14 +213,22 @@ export class Hub {
     }
   }
 
-  create(player) {
+  create(player, Kind = Room) {
     if (this.rooms.size >= MAX_ROOMS) return player.send({ t: 'err', m: 'Server doludur. Açıq otaqlardan birinə qoşulun.' });
     let code;
     do code = Array.from({ length: 4 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join('');
     while (this.rooms.has(code));
-    const room = new Room(code, this.records);
+    const room = new Kind(code, this.office);
     this.rooms.set(code, room);
     this.enter(player, room);
+  }
+
+  /** The race of the day: a room for one run. Asked again during the run it starts over. */
+  solo(player) {
+    if (!player.room?.solo) this.create(player, Solo);
+    if (!player.room?.solo) return; // no place left
+    player.room.start();
+    this.run();
   }
 
   enter(player, room) {
@@ -231,13 +248,24 @@ export class Hub {
   }
 
   list() {
-    return [...this.rooms.values()].filter((r) => r.online().length).map((r) => r.summary());
+    return [...this.rooms.values()].filter((r) => r.online().length && !r.solo).map((r) => r.summary());
   }
 
-  /** People on the front page see rooms open and fill up live. */
-  announce() {
-    const text = JSON.stringify({ t: 'rooms', l: this.list() });
+  /** The tables on the front page. */
+  news() {
+    const { records, daily } = this.office;
+    return { t: 'news', records: records.data, daily: { ...daily.today(), table: daily.table() } };
+  }
+
+  /** To everybody on the front page. */
+  tell(msg) {
+    const text = JSON.stringify(msg);
     for (const p of this.players.values()) if (p.ws && !p.room) p.sendRaw(text);
+  }
+
+  /** Rooms open and fill up live. */
+  announce() {
+    this.tell({ t: 'rooms', l: this.list() });
   }
 
   run() {
@@ -272,7 +300,9 @@ export class Hub {
         if (room.racing) busy = true;
         else {
           console.log(`[${room.code}] yarış bitdi | ${room.stalls.describe()}`);
+          if (room.solo) for (const p of [...room.players.values()]) this.leave(p);
           this.announce();
+          this.tell(this.news());
         }
       }
       this.clock = busy ? setTimeout(loop, 4) : null;

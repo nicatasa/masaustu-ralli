@@ -10,7 +10,7 @@ try {
   console.log('');
   for (const sig of ['SIGINT', 'SIGTERM'])
     process.on(sig, () => {
-      app.records.flush();
+      for (const store of Object.values(app.office)) store.flush();
       process.exit(0);
     });
 } catch (err) {

@@ -12,7 +12,7 @@ import { makeRng } from '../shared/tracks.js';
  * delay(tick) = how long a message sent at that tick travels, in ticks. Order is kept, as in TCP.
  */
 function drive({ delay, seconds = 14, onTick = () => {} }) {
-  const room = new Room('TEST', new Records());
+  const room = new Room('TEST', { records: new Records() });
   const down = [];
   const up = [];
   let now = 0;
