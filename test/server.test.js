@@ -7,6 +7,7 @@ import { resolveFile, startServer } from '../server/index.js';
 import { Records } from '../server/records.js';
 import { cleanName } from '../server/room.js';
 import { addCar, createWorld, unpackWorld } from '../shared/sim.js';
+import { connectTo } from './player.js';
 
 let app;
 before(async () => (app = await startServer(0, null)));
@@ -15,31 +16,7 @@ after(() => {
   app.server.close();
 });
 
-/** A tiny player: keeps the last message of every type and lets a test wait for one. */
-function client(hello = {}) {
-  const ws = new WebSocket(`ws://localhost:${app.port}/ws`);
-  const last = {};
-  const waits = [];
-  ws.on('message', (d) => {
-    const m = JSON.parse(d);
-    last[m.t] = m;
-    for (const w of [...waits]) if (w.t === m.t && w.ok(m)) { waits.splice(waits.indexOf(w), 1); w.done(m); }
-  });
-  const me = {
-    ws, last,
-    send: (m) => ws.send(JSON.stringify(m)),
-    wait: (t, ok = () => true) => new Promise((done, fail) => {
-      if (last[t] && ok(last[t])) return done(last[t]);
-      waits.push({ t, ok, done });
-      setTimeout(() => fail(new Error(`no ${t}`)), 20000).unref(); // a race on a busy computer runs slower than the clock
-    }),
-  };
-  return new Promise((done) => ws.on('open', async () => {
-    me.send({ t: 'hello', ...hello });
-    await me.wait('welcome');
-    done(me);
-  }));
-}
+const client = (hello) => connectTo(app.port, hello);
 
 test('two people race: the driver moves, the watcher sees it, input is acknowledged', async () => {
   const a = await client({ name: 'Aysel', car: 1, color: 2 });

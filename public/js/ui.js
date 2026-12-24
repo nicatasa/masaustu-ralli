@@ -64,12 +64,13 @@ export function buildColors(onPick) {
 
 export const markColor = (color) => [...$('colors').children].forEach((b, i) => b.setAttribute('aria-checked', i === color));
 
-export function showRooms(list, onJoin) {
+export function showRooms(list, onJoin, onWatch) {
   const items = list.map((r) =>
     el('li', {}, el('button', { onclick: () => onJoin(r.code) },
-      el('b', { textContent: r.host || r.code }),
+      el('b', { textContent: r.host || (r.screens ? 'Böyük ekran' : r.code) }),
       el('small', { textContent: `${r.racing ? 'Yarış gedir' : 'Gözləyir'}: ${modeName(r.mode)}, ${trackName(r.track)}` }),
-      el('em', { textContent: `${r.count}/${r.max}` }))));
+      el('em', { textContent: `${r.count}/${r.max}` })),
+    el('button', { className: 'watch', textContent: 'İzlə', title: 'Bu otağı böyük ekranda göstər', onclick: () => onWatch(r.code) })));
   $('rooms').replaceChildren(...(items.length ? items : [el('li', { className: 'empty', textContent: 'Hələ açıq otaq yoxdur. «Oyna» düyməsi sizin üçün otaq açacaq.' })]));
 }
 
@@ -138,6 +139,28 @@ export function buildLobby({ onOpt, onSay, onTeam }) {
   $('phrases').replaceChildren(...PHRASES.map((p, i) => el('button', { type: 'button', textContent: p, onclick: () => onSay(i) })));
 }
 
+/** The people in the room, team by team if there are teams. */
+export function crewList(room, meId) {
+  const row = (p) => {
+    const notes = [p.id === meId && 'siz', p.id === room.host && 'otaq sahibi', !p.on && 'əlaqə kəsilib'].filter(Boolean).join(', ');
+    const li = el('li', { className: p.on ? '' : 'off' }, carThumb(p.car, room.teams ? TEAMS[p.team - 1].color : p.color), el('span', {}, p.name, notes ? el('small', { textContent: ` ${notes}` }) : null), el('em', { textContent: String(p.score), title: 'Bu otaqda yığılan xal' }));
+    li.dataset.id = p.id;
+    return li;
+  };
+  const players = [...room.players].sort((a, b) => b.score - a.score);
+  if (!room.teams) return players.map(row);
+  return room.teams.flatMap((t, i) => {
+    const members = players.filter((p) => p.team === i + 1);
+    const elsewhere = players.some((p) => p.id === meId && p.team !== i + 1);
+    const head = el('li', { className: 'team' }, el('b', { textContent: t.name }), elsewhere ? el('button', { type: 'button', className: 'plain', textContent: 'Bura keç', onclick: () => setTeam(i + 1) }) : null, el('em', { textContent: String(t.score), title: 'Komandanın bu otaqda yığdığı xal' }));
+    head.style.background = COLORS[TEAMS[i].color];
+    return [head, ...members.map(row)];
+  });
+}
+
+const whatStarts = (room) => MODES.find((m) => m.id === room.opts.mode).what ?? 'Yarışı';
+export const whoStarts = (room) => `${whatStarts(room)} ${room.players.find((p) => p.id === room.host)?.name ?? 'otaq sahibi'} başladacaq.`;
+
 export function showRoom(room, meId, link) {
   const host = room.host === meId;
   const { opts } = room;
@@ -146,20 +169,7 @@ export function showRoom(room, meId, link) {
   $('lobby').classList.toggle('guest', !host);
   $('roomCode').textContent = room.code;
   $('link').value = link;
-  const row = (p) => {
-    const notes = [p.id === meId && 'siz', p.id === room.host && 'otaq sahibi', !p.on && 'əlaqə kəsilib'].filter(Boolean).join(', ');
-    const li = el('li', { className: p.on ? '' : 'off' }, carThumb(p.car, room.teams ? TEAMS[p.team - 1].color : p.color), el('span', {}, p.name, notes ? el('small', { textContent: ` ${notes}` }) : null), el('em', { textContent: String(p.score), title: 'Bu otaqda yığılan xal' }));
-    li.dataset.id = p.id;
-    return li;
-  };
-  const players = [...room.players].sort((a, b) => b.score - a.score);
-  $('players').replaceChildren(...(room.teams ? room.teams.flatMap((t, i) => {
-    const members = players.filter((p) => p.team === i + 1);
-    const here = members.some((p) => p.id === meId);
-    const head = el('li', { className: 'team' }, el('b', { textContent: t.name }), here ? null : el('button', { type: 'button', className: 'plain', textContent: 'Bura keç', onclick: () => setTeam(i + 1) }), el('em', { textContent: String(t.score), title: 'Komandanın bu otaqda yığdığı xal' }));
-    head.style.background = COLORS[TEAMS[i].color];
-    return [head, ...members.map(row)];
-  }) : players.map(row)));
+  $('players').replaceChildren(...crewList(room, meId));
   for (const [id, value] of [['modes', opts.mode], ['laps', opts.laps], ['fill', opts.fill], ['levels', opts.level], ['tracks', opts.track]])
     for (const b of $(id).children) {
       b.setAttribute('aria-pressed', b.dataset.value === String(value));
@@ -180,19 +190,18 @@ export function showRoom(room, meId, link) {
   $('modeNote').textContent = mode.note;
   $('trackNote').textContent = note;
   $('lapsGroup').hidden = !['race', 'cup'].includes(opts.mode);
-  const { what = 'Yarışı' } = mode;
-  $('start').textContent = `${what} başlat`;
+  $('start').textContent = `${whatStarts(room)} başlat`;
   $('start').hidden = !host;
-  $('waiting').textContent = host ? '' : `${what} ${room.players.find((p) => p.id === room.host)?.name ?? 'otaq sahibi'} başladacaq.`;
+  $('waiting').textContent = host ? '' : whoStarts(room);
 }
 
 export function lobbySay(id, text) {
-  const li = [...$('players').children].find((n) => n.dataset.id === String(id));
-  if (!li) return;
-  li.querySelector('q')?.remove();
-  const q = el('q', { textContent: text });
-  li.querySelector('span').append(' ', q);
-  setTimeout(() => q.remove(), 3500);
+  for (const li of document.querySelectorAll(`[data-id="${id}"]`)) {
+    li.querySelector('q')?.remove();
+    const q = el('q', { textContent: text });
+    li.querySelector('span').append(' ', q);
+    setTimeout(() => q.remove(), 3500);
+  }
 }
 
 /* ---------- HUD ---------- */
@@ -227,6 +236,8 @@ export function resetHud(race) {
   if (race.world.ball) $('sums').hidden = true; // the board says it all
   sidesOf($('sums'));
   $('board').hidden = !race.world.ball;
+  const mine = race.msg.roster.find((r) => r.id === race.meId);
+  $('mine').replaceChildren(...(mine ? [carThumb(mine.car, mine.color), mine.name] : []));
   document.body.dataset.mode = race.world.mode;
   for (const id of ['place', 'placeOf', 'lap', 'clock', 'watching']) set(id, '');
   $('banner').classList.remove('show');
@@ -238,7 +249,7 @@ function showItem(item) {
   if (item === shownItem) return;
   shownItem = item;
   $('slot').classList.toggle('full', item > 0);
-  $('slot').firstElementChild.replaceChildren(...(item ? [itemCanvas(item, 64)] : []));
+  $('slot').firstElementChild.replaceChildren(...(item ? [itemCanvas(item, 160)] : []));
   set('slotName', ITEM_NAMES[item] ?? '');
 }
 

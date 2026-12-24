@@ -42,6 +42,7 @@
       <ul id="rooms" class="rooms"></ul>
       <div class="row">
         <button class="plain" id="newRoom">Yeni otaq yarat</button>
+        <button class="plain" id="bigScreen" title="Yarış bu ekranda gedir, telefonlar pult olur">Böyük ekran</button>
         <form id="codeForm" class="code"><input id="code" maxlength="4" placeholder="Kod" aria-label="Otaq kodu" autocomplete="off" spellcheck="false"><button class="plain">Qoşul</button></form>
       </div>
     </div>
@@ -55,8 +56,9 @@
 <main id="lobby" class="screen">
   <section class="sheet crew">
     <header><h2>Otaq <b id="roomCode"></b></h2><button class="plain" id="leave">Çıx</button></header>
-    <ul id="players"></ul>
+    <ul id="players" class="people"></ul>
     <div class="invite"><span>Dostları çağırın</span><input id="link" readonly aria-label="Dəvət linki"><button class="plain" id="copy">Kopyala</button></div>
+    <button class="plain" id="pad" hidden></button>
     <div class="phrases" id="phrases"></div>
   </section>
   <section class="sheet setup">
@@ -74,6 +76,20 @@
   </section>
 </main>
 
+<main id="tv" class="screen">
+  <section class="sheet scan">
+    <h2>Telefonla qoşulun</h2>
+    <canvas id="tvQr" class="qr" role="img" aria-label="Otağa qoşulmaq üçün QR kod"></canvas>
+    <p>Kameranı koda tutun, telefonunuz pult olacaq. Telefon ofisin Wi-Fi şəbəkəsində olmalıdır.</p>
+    <p class="by"><small>və ya bu ünvanı açıb kodu yazın</small><span id="tvHome"></span><b id="tvCode"></b></p>
+  </section>
+  <section class="sheet cast">
+    <h2 id="tvMode"></h2><p id="tvTrack"></p>
+    <ul id="tvPlayers" class="people"></ul>
+    <p id="tvWait" class="hint"></p>
+  </section>
+</main>
+
 <div id="hud" class="hud" hidden>
   <div class="place"><b id="place"></b><span id="placeOf"></span></div>
   <div class="top"><div class="chip" id="lap"></div><div class="chip" id="clock"></div><div class="chip sums" id="sums" hidden><b></b><b></b></div></div>
@@ -83,6 +99,9 @@
   <canvas id="map" width="220" height="150"></canvas>
   <p id="banner" class="banner" role="status"></p>
   <p id="watching" class="watching"></p>
+  <div class="scanHud"><canvas id="hudQr" class="qr"></canvas><span>Qoşulun<b id="hudCode"></b></span></div>
+  <div class="mine" id="mine"></div>
+  <div class="stick" id="stick" aria-label="Sükan"><i>‹</i><b></b><i>›</i></div>
   <div class="touch"><div><button data-hold="left" aria-label="Sola">‹</button><button data-hold="right" aria-label="Sağa">›</button></div><div><button data-hold="down" aria-label="Əyləc">■</button><button data-hold="use" aria-label="Silah">★</button><button data-hold="drift" aria-label="Drift">≈</button></div></div>
 </div>
 
@@ -96,6 +115,7 @@
   <button id="help" aria-label="İdarəetmə" title="İdarəetmə (H)">?</button>
   <button id="sound" aria-label="Səs" title="Səs (M)"></button>
   <button id="quality" title="Qrafika"></button>
+  <button id="full" aria-label="Tam ekran" title="Tam ekran"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
   <span id="net"></span>
 </nav>
 

@@ -13,6 +13,11 @@ const tapped = new Set();
 const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '');
 let active = () => false;
 
+/** The thumb that steers a phone controller: { id, x, mid }. */
+let stick = null;
+export const STICK = 38; // pixels from the middle to full steering
+const bend = () => (stick ? (stick.x - stick.mid) / STICK : 0);
+
 export const isTouch = matchMedia('(pointer: coarse)').matches;
 
 function press(by, action) {
@@ -50,11 +55,30 @@ export function initInput({ isActive, onKey }) {
     onKey(Object.keys(KEYS).find((code) => KEYS[code] === k));
   });
   pads.addEventListener('contextmenu', (e) => e.preventDefault());
-  addEventListener('pointermove', (e) => held.has(e.pointerId) && press(e.pointerId, under(e)));
-  for (const t of ['pointerup', 'pointercancel']) addEventListener(t, (e) => held.delete(e.pointerId));
+
+  // eyes are on the big screen, not on the thumb: any touch steers at once, and the middle comes along with the thumb
+  const plate = document.getElementById('stick');
+  const move = (next) => {
+    stick = next;
+    plate.style.setProperty('--steer', bend());
+  };
+  plate.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    const { left, width } = plate.getBoundingClientRect();
+    move({ id: e.pointerId, x: e.clientX, mid: e.clientX + (e.clientX < left + width / 2 ? STICK : -STICK) });
+  });
+  addEventListener('pointermove', (e) => {
+    if (stick?.id === e.pointerId) move({ ...stick, x: e.clientX, mid: Math.min(e.clientX + STICK, Math.max(e.clientX - STICK, stick.mid)) });
+    else if (held.has(e.pointerId)) press(e.pointerId, under(e));
+  });
+  for (const t of ['pointerup', 'pointercancel']) addEventListener(t, (e) => {
+    held.delete(e.pointerId);
+    if (stick?.id === e.pointerId) move(null);
+  });
 }
 
 export function releaseAll() {
+  stick = null;
   held.clear();
   tapped.clear();
 }
@@ -65,6 +89,7 @@ export function readInput() {
   let steer = (down.has('right') ? 1 : 0) - (down.has('left') ? 1 : 0);
   let keys = (down.has('up') ? GAS : 0) | (down.has('down') ? BRAKE : 0) | (down.has('drift') ? DRIFT : 0) | (down.has('use') ? USE : 0) | (down.has('reset') ? RESET : 0);
   if (isTouch && !down.has('down')) keys |= GAS; // phones accelerate by themselves
+  if (stick) steer = bend();
   const pad = navigator.getGamepads?.().find((p) => p?.connected);
   if (pad) {
     const x = pad.axes[0] ?? 0;

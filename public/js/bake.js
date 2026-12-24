@@ -4,6 +4,7 @@ import { K, blob, disc, makeCanvas, rr, shadowed, softCanvas } from './paint.js'
 import { PAINT } from './props.js';
 
 export const MARGIN = 110; // floor visible around the desk
+const PLANK = 30; // the floor is striped
 const TILE = 512;
 const TALL = 14; // props higher than this can hide a car behind them
 
@@ -522,6 +523,17 @@ export function drawTiles(ctx, baked, scale, left, top, width, height) {
 }
 
 /** Everything is painted for every tile again, except what surely stays outside of it. */
+const PLANKS = 'rgba(255,255,255,.035)';
+
+/** The floor further away than the picture reaches. left: the left edge of the screen in the picture. */
+export function drawFloor(ctx, { floor, scale }, left, width, height) {
+  ctx.fillStyle = floor;
+  ctx.fillRect(0, 0, width, height);
+  ctx.fillStyle = PLANKS;
+  const pair = PLANK * 2 * scale;
+  for (let x = Math.floor(left / pair) * pair - left; x < width; x += pair) ctx.fillRect(x, 0, pair / 2, height);
+}
+
 function paintTile(ctx, { track: t, scale }, tile) {
   const th = THEMES[t.theme];
   const rng = makeRng(99);
@@ -534,8 +546,8 @@ function paintTile(ctx, { track: t, scale }, tile) {
   ctx.scale(scale, scale);
   ctx.translate(MARGIN, MARGIN);
   if (x0 < 0 || y0 < 0 || x1 > t.w || y1 > t.h) {
-    ctx.fillStyle = 'rgba(255,255,255,.035)';
-    for (let i = -MARGIN; i < t.w + MARGIN; i += 60) ctx.fillRect(i, -MARGIN, 30, t.h + MARGIN * 2);
+    ctx.fillStyle = PLANKS;
+    for (let i = -MARGIN; i < t.w + MARGIN; i += PLANK * 2) ctx.fillRect(i, -MARGIN, PLANK, t.h + MARGIN * 2);
     shadowed(ctx, 60, () => { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, t.w, t.h); });
   }
   ctx.save();

@@ -4,10 +4,12 @@ import { CARS, COLORS, PHRASES, festive, nth } from '../../shared/catalog.js';
 import { GAS, ITEM } from '../../shared/sim.js';
 import { TRACK_LIST, getTrack } from '../../shared/tracks.js';
 import { engineSound, play, setVolume, wakeAudio } from './audio.js';
-import { initInput, readInput, releaseAll } from './input.js';
+import { Director } from './director.js';
+import { initInput, isTouch, readInput, releaseAll } from './input.js';
 import { Meter } from './meter.js';
 import { Net } from './net.js';
 import { Demo, Race } from './session.js';
+import { showScreen } from './tv.js';
 import { $, banner, buildColors, buildHelp, buildLobby, drawGarage, drawMap, lobbySay, markColor, resetHud, showCup, showDay, showNews, showPause, showResults, showRoom, showRooms, showTargets, toast, updateHud, winner } from './ui.js';
 import { View } from './view.js';
 
@@ -27,7 +29,10 @@ const pick = (k, list) => {
 };
 
 const HOME = festive() ? 'ny' : 'desk'; // the table behind the front page
-const me = { id: 0, name: load('name', ''), car: pick('car', CARS), color: pick('color', COLORS) };
+const query = new URLSearchParams(location.search);
+let tv = query.has('tv'); // this page is the big screen of a room: it shows everything and drives nothing
+// pad: the picture is on the big screen, this phone only steers
+const me = { id: 0, name: load('name', ''), car: pick('car', CARS), color: pick('color', COLORS), pad: query.has('pult') };
 let room = null;
 let race = null;
 let demo = null;
@@ -36,6 +41,8 @@ let invited = location.hash.slice(1).toUpperCase();
 let quality = load('quality', 'auto');
 let meter = null;
 let sound = load('sound', true);
+let closing = 0; // the big screen puts the results away by itself
+const director = new Director();
 
 await Promise.all([document.fonts.load("20px 'Paytone One'", 'AƏ'), document.fonts.load('700 20px Onest', 'aə')]).catch(() => {});
 const view = new View($('game'));
@@ -54,12 +61,26 @@ function backdrop(trackId) {
   if (!race) view.setTrack(getTrack(trackId));
 }
 
-const profile = () => ({ name: me.name, car: me.car, color: me.color });
+const profile = () => ({ name: me.name, car: me.car, color: me.color, pad: me.pad, tv });
 
-const inviteLink = () => {
-  const local = /^(localhost|127\.|\[::1\])/.test(location.hostname);
-  return `${local && urls[0] ? urls[0] : location.origin}/#${room.code}`;
-};
+/** The address of the game as other people in the office can open it. */
+const home = () => (/^(localhost|127\.|\[::1\])/.test(location.hostname) && urls[0] ? urls[0] : location.origin);
+
+/** Loading the page again leads back to the same place. */
+const setAddress = () => history.replaceState(null, '', `${location.pathname}${tv ? '?tv' : me.pad ? '?pult' : ''}${room ? `#${room.code}` : ''}`);
+
+/** Is this phone a controller now? Without a big screen it needs its own picture. */
+const remote = () => me.pad && room?.screens > 0;
+
+/** The big screen shows the whole table when somebody drives by looking at it, else the closest duel. */
+function arrange() {
+  const whole = tv && !!room && (!race || race.world.track.arena || room.players.some((p) => p.on && p.pad));
+  view.setWhole(whole ? { left: race ? 0 : 0.25, right: 0.19 } : null);
+  for (const [name, on] of Object.entries({ tv, whole, remote: remote() })) document.body.classList.toggle(name, on);
+  $('pad').hidden = !room?.screens || !(isTouch || me.pad);
+  $('pad').setAttribute('aria-pressed', me.pad);
+  $('pad').textContent = me.pad ? 'Telefon pultdur, şəkil böyük ekrandadır' : 'Telefonu pulta çevir';
+}
 
 /* ---------- server messages ---------- */
 
@@ -71,8 +92,9 @@ const net = new Net({
       me.id = m.id;
       urls = m.urls;
       showNews(m.news, me.name);
-      showRooms(m.rooms, join);
-      if (invited && me.name) join(invited);
+      showRooms(m.rooms, join, watch);
+      if (tv) net.send({ t: 'watch', code: room?.code ?? invited });
+      else if (invited && me.name) join(invited);
       else if (invited) {
         $('play').textContent = `${invited} otağına qoşul`;
         $('name').focus();
@@ -85,17 +107,19 @@ const net = new Net({
       }
     },
     news: (m) => showNews(m, me.name),
-    rooms: (m) => showRooms(m.l, join),
+    rooms: (m) => showRooms(m.l, join, watch),
     room(m) {
       const stopped = room?.cup && !m.cup && !m.racing;
       room = { ...m, at: performance.now() };
       forgetInvite();
       if (m.solo) return; // no lobby: the run starts at once
-      history.replaceState(null, '', `#${m.code}`);
+      setAddress();
       if (!m.racing && race) race = demo = null; // the race we were showing no longer exists
-      showRoom(m, me.id, inviteLink());
+      if (tv) showScreen(m, home());
+      else showRoom(m, me.id, `${home()}/#${m.code}`);
       if (!m.racing) backdrop(m.cup?.next ?? m.opts.track); // else the race itself follows at once
-      if (!race) screen('lobby');
+      if (!race) screen(tv ? 'tv' : 'lobby');
+      arrange();
       if (m.cup && $('results').hidden) showCup(m.cup, me.id, m); // the page was loaded again
       if (m.cup) showPause(room, me.id, 0);
       if (stopped) {
@@ -111,6 +135,8 @@ const net = new Net({
       race = new Race(m, me.id, net.send, readInput);
       view.setTrack(race.world.track);
       meter = new Meter();
+      clearTimeout(closing);
+      arrange();
       resetHud(race);
       counted = 99;
       lapShown = 0;
@@ -122,7 +148,7 @@ const net = new Net({
       screen('race');
       if (m.cup && race.world.time < -3) banner(`${nth(m.cup.n)} yarış: ${TRACK_LIST.find((t) => t.id === m.track).name}`, 1100);
       if (m.helped) banner('Bu cəhd sayılmır, yenidən başlayın', 3000);
-      if (!race.me) banner('Yarış gedir, növbətiyə qoşulacaqsınız', 3000);
+      if (!race.me && !tv) banner('Yarış gedir, növbətiyə qoşulacaqsınız', 3000);
     },
     s(m) {
       if (!race) return;
@@ -147,16 +173,19 @@ const net = new Net({
         if (m.run?.better) play('win');
         return;
       }
-      screen('lobby');
+      screen(tv ? 'tv' : 'lobby');
+      arrange();
       if (m.cup) showCup(m.cup, me.id, m);
       else showResults(m, me.id);
+      if (tv && !m.cup?.next) closing = setTimeout(() => ($('results').hidden = true), 20_000);
       if (m.cup && !m.cup.next) return; // the podium has its own sounds
       if (m.score ? m.rows.find((r) => r.id === me.id)?.team === winner(m.score) : m.rows[0]?.id === me.id) play('win');
     },
     err(m) {
       toast(m.m);
       if (invited) forgetInvite(); // a dead link must not block the play button
-      history.replaceState(null, '', room ? `#${room.code}` : location.pathname); // nor stay in the address bar
+      if (tv && !room) leaveRoom();
+      setAddress(); // nor stay in the address bar
     },
     moved: () => toast('Oyun başqa vərəqdə açıldı. Bu vərəqi bağlaya bilərsiniz.'),
   },
@@ -173,11 +202,21 @@ const join = (code) => {
   net.send({ t: 'join', code });
 };
 
+/** This page becomes the big screen of a room; without a code it opens a new one. */
+function watch(code) {
+  tv = true;
+  wakeAudio();
+  document.documentElement.requestFullscreen?.().catch(() => {});
+  net.send({ t: 'watch', code });
+}
+
 function leaveRoom() {
   room = null;
   race = null;
-  history.replaceState(null, '', location.pathname);
+  tv = false;
+  setAddress();
   $('results').hidden = true;
+  arrange();
   if (demo) view.setTrack(demo.world.track);
   else backdrop(HOME);
   screen('home');
@@ -193,10 +232,16 @@ let golden = false;
 const nameOf = (id) => race.look.get(id)?.name ?? '';
 const carOf = (id) => race.world.cars.find((c) => c.id === id);
 const near = (id) => {
+  if (view.whole) return true;
+  if (remote()) return id === me.id;
   const c = carOf(id);
   const t = race.target();
   return c && t && Math.hypot(c.x - t.x, c.y - t.y) < 750;
 };
+
+/** A controller tells the hand what the eyes may miss on the big screen. */
+const buzz = (pattern) => remote() && navigator.vibrate?.(pattern);
+const BUZZ = { box: 35, use: 45, spin: 260, lap: [60, 60, 60], fin: [80, 60, 80, 60, 220], pass: [130, 60, 130], out: 420, block: 90 };
 
 /** Things only the server decides. */
 function serverEvent(e) {
@@ -206,11 +251,13 @@ function serverEvent(e) {
     view.confetti(b.x, b.y, 46);
     view.shake = 0.8;
     play('goal');
+    buzz(220);
     banner(`${e.own ? 'Öz qapısına!' : 'QOL!'} ${nameOf(e.id)}`, 1900);
     return;
   }
   const c = carOf(e.id);
   if (!c) return;
+  if (mine && BUZZ[e.e]) buzz(BUZZ[e.e]);
   switch (e.e) {
     case 'box': if (mine) play('box'); break;
     case 'use':
@@ -228,7 +275,7 @@ function serverEvent(e) {
     case 'block': if (near(e.id)) play('block'); break;
     case 'lap': {
       const { laps } = race.world;
-      if (!mine || e.n >= laps || e.n <= lapShown) break;
+      if (!(mine || tv) || e.n >= laps || e.n <= lapShown) break; // on the big screen: whoever is there first
       lapShown = e.n;
       play('lap');
       banner(e.n === laps - 1 ? 'Son dövrə!' : `${nth(e.n + 1)} dövrə`, 1300);
@@ -237,6 +284,10 @@ function serverEvent(e) {
     case 'fin':
       if (mine) {
         banner('FİNİŞ!', 2400);
+        play('win');
+      } else if (tv && race.ranking()[0] === c) {
+        banner(`${nameOf(e.id)} birincidir!`, 2800);
+        view.confetti(c.x, c.y, 60);
         play('win');
       }
       break;
@@ -264,6 +315,7 @@ function localEvent(e, session) {
   if (e.e === 'kick') return void (session === race && play('kick', e.p));
   if (session !== race || (e.id !== me.id && e.id2 !== me.id)) return;
   if (e.e === 'hit' || e.e === 'bump') {
+    buzz(20 + e.p * 70);
     play(e.e, e.p);
     view.shake = Math.max(view.shake, e.p * 0.7);
   } else play({ pad: 'boost', turbo: 'boost', land: 'land', fall: 'fall' }[e.e]);
@@ -275,9 +327,11 @@ function countdown() {
   if (n === counted) return;
   if (n > 0 && n <= 3) {
     banner(String(n), 800);
+    buzz(40);
     play('count');
   } else if (n <= 0 && counted > 0 && counted < 99) {
     banner('GETDİK!', 900);
+    buzz(200);
     play('go');
   }
   counted = Math.max(0, n);
@@ -298,7 +352,7 @@ function matchMoments() {
 let fuseTick = 0;
 function raceSounds() {
   const c = race.me;
-  if (race.driving) {
+  if (race.driving && !remote()) {
     const slide = c.z < 2 ? Math.min(1, Math.max(0, Math.abs(-c.vx * Math.sin(c.a) + c.vy * Math.cos(c.a)) - 110) / 200) : 0;
     engineSound({ speed: Math.min(1.4, Math.hypot(c.vx, c.vy) / 520), gas: c.keys & GAS ? 1 : 0, slide });
   } else engineSound(null);
@@ -351,7 +405,9 @@ function frame(now) {
     session.frame(Math.min(0.25, raw));
     for (const e of session.takeEvents()) localEvent(e, session);
     const { world } = session;
-    view.draw(session.poses(), { boxes: world.items ? world.boxes : [], ents: world.ents, ghosts: race ? race.shadows() : [], ball: session.ball(), time: now / 1000 }, session.target(), dt);
+    const target = tv && race && !view.whole ? director.target(race, now / 1000) : session.target();
+    if (tv && director.cut) view.cam.set = false;
+    if (!race || !remote()) view.draw(session.poses(), { boxes: world.items ? world.boxes : [], ents: world.ents, ghosts: race ? race.shadows() : [], ball: session.ball(), time: now / 1000 }, target, dt);
   }
   if (race) {
     countdown();
@@ -420,6 +476,15 @@ $('newRoom').onclick = () => {
   forgetInvite();
   enter({ t: 'create' });
 };
+$('bigScreen').onclick = () => watch();
+$('pad').onclick = () => {
+  me.pad = !me.pad;
+  net.send({ t: 'profile', ...profile() });
+  setAddress();
+  arrange();
+};
+$('full').hidden = !document.fullscreenEnabled;
+$('full').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
 $('codeForm').onsubmit = (e) => {
   e.preventDefault();
   const code = $('code').value.trim();
@@ -494,8 +559,19 @@ addEventListener('hashchange', () => {
   const code = location.hash.slice(1).toUpperCase();
   if (!code || code === room?.code) return;
   invited = code; // without a connection it has to wait for the next welcome
-  join(code);
+  if (tv) net.send({ t: 'watch', code });
+  else join(code);
 });
+
+// nobody wants to see a mouse pointer and buttons on a television
+let idle = 0;
+function stir() {
+  document.body.classList.remove('idle');
+  clearTimeout(idle);
+  idle = setTimeout(() => document.body.classList.add('idle'), 2500);
+}
+addEventListener('pointermove', stir);
+stir();
 
 let resizeTimer = 0;
 addEventListener('resize', () => {
@@ -511,4 +587,5 @@ markColor(me.color);
 applyQuality();
 applySound();
 backdrop(HOME);
+arrange();
 requestAnimationFrame(frame);

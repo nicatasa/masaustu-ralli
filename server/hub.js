@@ -9,6 +9,7 @@ import { LATE_MS } from './stalls.js';
 const LETTERS = 'ABCDEFHKLMNPRSTUXYZ';
 const MAX_ROOMS = 60;
 const MAX_CLIENTS = 300;
+const MAX_SCREENS = 8; // per room
 const COMEBACK_MS = 25_000;
 const MSG_PER_SECOND = 200;
 const GRACE_MS = 6; // after a stall: read the waiting inputs first, then catch up
@@ -107,7 +108,7 @@ export class Hub {
         player.ws.close(4000);
       }
     } else {
-      player = { id: this.nextId++, token: randomUUID(), name: '', car: randomCar(), color: 0, room: null, saidAt: 0 };
+      player = { id: this.nextId++, token: randomUUID(), name: '', car: randomCar(), color: 0, room: null, saidAt: 0, pad: false, screen: false };
       player.sendRaw = (text, droppable = false) => {
         const { ws: sock } = player;
         if (sock?.readyState !== 1 || (droppable && sock.bufferedAmount > MAX_BACKLOG)) return;
@@ -119,6 +120,10 @@ export class Hub {
     }
     player.ws = ws;
     player.address = ws.address;
+    if (player.room && player.screen !== (msg.tv === true)) { // the tab of a big screen became a player, or the other way round
+      this.leave(player);
+      this.announce();
+    }
     this.profile(player, msg);
     player.send({ t: 'welcome', id: player.id, token: player.token, room: player.room?.code ?? null, urls: this.urls, rooms: this.list(), news: this.news() });
     if (player.room) {
@@ -138,9 +143,10 @@ export class Hub {
     this.announce();
   }
 
-  profile(player, { name, car, color }) {
+  profile(player, { name, car, color, pad }) {
     player.name = cleanName(name) || player.name || `Qonaq ${player.id}`;
     player.car = int(car, 0, CARS.length - 1) ?? player.car;
+    player.pad = pad === true; // a phone without a picture: this person looks at the big screen
     const wish = int(color, 0, COLORS.length - 1) ?? player.color;
     if (!player.room?.taken(wish, player)) player.color = wish; // a browser always asks for its favourite, even after a reload
   }
@@ -159,15 +165,21 @@ export class Hub {
         this.solo(player);
         break;
       case 'quick': {
-        const open = [...this.rooms.values()].filter((r) => r.online().length && !r.full).sort((a, b) => a.racing - b.racing || b.online().length - a.online().length);
+        const open = [...this.rooms.values()].filter((r) => r.audience().length && !r.full).sort((a, b) => a.racing - b.racing || b.online().length - a.online().length);
         if (open[0]) this.enter(player, open[0]);
         else this.create(player);
         break;
       }
       case 'join': {
-        const target = typeof msg.code === 'string' ? this.rooms.get(msg.code.toUpperCase()) : null;
-        if (target && !target.solo) this.enter(player, target);
+        const target = this.find(msg.code);
+        if (target) this.enter(player, target);
         else player.send({ t: 'err', m: 'Bu kodla otaq tapılmadı. Kodu yoxlayın və ya yeni otaq yaradın.' });
+        break;
+      }
+      case 'watch': {
+        const target = this.find(msg.code);
+        if (target) this.enter(player, target, true);
+        else this.create(player, Room, true);
         break;
       }
       case 'leave':
@@ -221,14 +233,19 @@ export class Hub {
     }
   }
 
-  create(player, Kind = Room) {
+  /** A room by the code that somebody typed. */
+  find(code) {
+    const room = typeof code === 'string' && this.rooms.get(code.toUpperCase());
+    return room && !room.solo ? room : null;
+  }
+
+  create(player, Kind = Room, screen = false) {
     if (this.rooms.size >= MAX_ROOMS) return player.send({ t: 'err', m: 'Server doludur. Açıq otaqlardan birinə qoşulun.' });
     let code;
     do code = Array.from({ length: 4 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join('');
     while (this.rooms.has(code));
     const room = new Kind(code, this.office);
-    this.rooms.set(code, room);
-    this.enter(player, room);
+    this.enter(player, room, screen);
   }
 
   /** The race of the day: a room for one run. Asked again during the run it starts over. */
@@ -239,12 +256,15 @@ export class Hub {
     this.run();
   }
 
-  enter(player, room) {
-    if (player.room === room) return room.sync();
+  /** As a player, or as a big screen that only shows the room. */
+  enter(player, room, screen = false) {
+    if (player.room === room && player.screen === screen) return room.sync();
     // checked before leaving: nobody should lose their own room because of a full one
-    if (room.full) return player.send({ t: 'err', m: `Otaq doludur (${MAX_PLAYERS} nəfər).` });
+    if (screen ? room.screens.size >= MAX_SCREENS : room.full) return player.send({ t: 'err', m: screen ? 'Bu otaq artıq kifayət qədər ekranda göstərilir.' : `Otaq doludur (${MAX_PLAYERS} nəfər).` });
     this.leave(player);
-    room.add(player);
+    this.rooms.set(room.code, room); // new, or closed because this was the only one in it
+    if (screen) room.show(player);
+    else room.add(player);
     this.announce();
   }
 
@@ -252,11 +272,11 @@ export class Hub {
     const { room } = player;
     if (!room) return;
     room.remove(player);
-    if (!room.players.size) this.rooms.delete(room.code);
+    if (room.empty) this.rooms.delete(room.code);
   }
 
   list() {
-    return [...this.rooms.values()].filter((r) => r.online().length && !r.solo).map((r) => r.summary());
+    return [...this.rooms.values()].filter((r) => r.audience().length && !r.solo).map((r) => r.summary());
   }
 
   /** The tables on the front page. */

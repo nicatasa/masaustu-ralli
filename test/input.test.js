@@ -4,6 +4,7 @@ import { DRIFT, GAS, USE } from '../shared/sim.js';
 
 /** Just enough of a page: listeners are kept so that a test can press things. */
 const listeners = {};
+const stickListeners = {};
 const listen = (type, f) => (listeners[type] ??= []).push(f);
 let finger = null; // the touch button under it
 globalThis.addEventListener = listen;
@@ -13,9 +14,10 @@ globalThis.document = {
   activeElement: null,
   addEventListener() {},
   querySelector: () => ({ addEventListener: listen }),
+  getElementById: () => ({ addEventListener: (type, f) => (stickListeners[type] = f), getBoundingClientRect: () => ({ left: 0, width: 300 }), style: { setProperty() {} } }),
   elementFromPoint: () => ({ closest: () => finger && { dataset: { hold: finger } } }),
 };
-const { initInput, readInput, releaseAll } = await import('../public/js/input.js');
+const { STICK, initInput, readInput, releaseAll } = await import('../public/js/input.js');
 
 const pressed = [];
 initInput({ isActive: () => true, onKey: (code) => (pressed.push(code), false) });
@@ -77,6 +79,26 @@ test('a thumb slides from one touch button to the next, and may leave it a littl
   fire('pointerup', { pointerId: 7 });
   assert.equal(readInput().steer, 0);
   fire('pointermove', { pointerId: 7 }); // a mouse only passing by
+  assert.equal(readInput().steer, 0);
+});
+
+test('the steering pad of a phone controller: a touch steers like a button, sliding on steers like a stick', () => {
+  const touch = (type, clientX, pointerId = 3) => {
+    const e = { clientX, pointerId, preventDefault() {} };
+    if (type === 'pointerdown') stickListeners.pointerdown(e);
+    else for (const f of listeners[type]) f(e);
+    return readInput().steer;
+  };
+  finger = null;
+  assert.equal(touch('pointerdown', 40), -1); // the left half
+  assert.ok(Math.abs(touch('pointermove', 40 + STICK)) < 1e-9, 'half of the way back is straight ahead');
+  assert.equal(touch('pointermove', 40 + STICK * 2), 1);
+  assert.equal(touch('pointermove', 40 + STICK * 9), 1); // far away: the middle comes along
+  assert.ok(Math.abs(touch('pointermove', 40 + STICK * 8.5) - 0.5) < 1e-9, 'and steering back answers at once');
+  assert.equal(touch('pointermove', 10, 4), 0.5, 'another finger does not steer');
+  assert.equal(touch('pointerup', 0), 0);
+  assert.equal(touch('pointerdown', 200), 1); // the right half
+  releaseAll();
   assert.equal(readInput().steer, 0);
 });
 

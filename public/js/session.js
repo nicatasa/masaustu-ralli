@@ -77,7 +77,7 @@ class Session {
       const l = this.look.get(c.id);
       return {
         ...this.place(c, l), id: c.id, vx: c.vx, vy: c.vy, drift: c.drift, charge: c.charge, boost: c.boost, spin: c.spin, slow: c.slow, shield: c.shield, inv: c.inv, fall: c.fall,
-        name: l.name, model: l.model, color: l.color, me: c.id === this.meId, hidden: !!c.out, bomb: bomb.id === c.id ? bomb.fuse : 0, say: l.sayFor > 0 ? l.say : '',
+        name: l.name, model: l.model, color: l.color, bot: l.bot, me: c.id === this.meId, hidden: !!c.out, bomb: bomb.id === c.id ? bomb.fuse : 0, say: l.sayFor > 0 ? l.say : '',
       };
     });
   }

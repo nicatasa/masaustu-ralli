@@ -27,6 +27,7 @@ export class Room {
     this.code = code;
     this.office = office;
     this.players = new Map();
+    this.screens = new Set(); // big screens: they see everything and drive nothing
     this.host = 0;
     this.opts = { track: 'desk', mode: 'race', laps: 3, fill: 6, level: 'normal', items: true, teams: false, names: ['', ''] };
     this.circuit = 'desk'; // to come back to after an arena
@@ -59,6 +60,15 @@ export class Room {
     return [...this.players.values()].filter((p) => p.ws);
   }
 
+  /** Everybody who sees the race. */
+  audience() {
+    return [...this.online(), ...[...this.screens].filter((p) => p.ws)];
+  }
+
+  get empty() {
+    return !this.players.size && !this.screens.size;
+  }
+
   /** Two teams against each other. */
   get teamed() {
     return !!MODES.find((m) => m.id === this.opts.mode).teams || this.opts.teams;
@@ -85,9 +95,17 @@ export class Room {
     if (this.racing) this.sendRace(player);
   }
 
+  show(player) {
+    Object.assign(player, { room: this, screen: true, ack: 0 });
+    this.screens.add(player);
+    this.sync();
+    if (this.racing) this.sendRace(player);
+  }
+
   remove(player) {
     this.players.delete(player.id);
-    player.room = null;
+    this.screens.delete(player);
+    Object.assign(player, { room: null, screen: false });
     this.takeOver(player.id);
     this.fixHost();
     this.sync();
@@ -214,12 +232,11 @@ export class Room {
       if (r.bot) this.brains.set(r.id, makeBrain());
     });
     this.tally = new Tally(this.world);
-    const people = this.online();
-    for (const p of people) this.takeSeat(p);
+    for (const p of this.online()) this.takeSeat(p);
     this.left = 0;
     this.ending = 0;
     this.sync();
-    for (const p of people) this.sendRace(p);
+    for (const p of this.audience()) this.sendRace(p);
   }
 
   raceMsg() {
@@ -232,7 +249,7 @@ export class Room {
   }
 
   input(player, seq, steer, keys) {
-    if (!this.racing) return;
+    if (!this.racing || player.screen) return;
     const p = player;
     if (p.synced && seq <= p.ack) {
       // its tick is already played with a guess; replaying it would move the car twice
@@ -339,7 +356,7 @@ export class Room {
 
   castSnap() {
     const rest = JSON.stringify(packWorld(this.world)).slice(1);
-    for (const p of this.online()) p.sendRaw(`{"t":"s","a":${p.ack},${rest}`, true);
+    for (const p of this.audience()) p.sendRaw(`{"t":"s","a":${p.ack},${rest}`, true);
   }
 
   /** Points for the room's table. */
@@ -377,18 +394,19 @@ export class Room {
 
   cast(msg) {
     const text = JSON.stringify(msg);
-    for (const p of this.online()) p.sendRaw(text);
+    for (const p of this.audience()) p.sendRaw(text);
   }
 
   sync() {
     this.cast({
       t: 'room', code: this.code, solo: this.solo, host: this.host, opts: this.opts, teams: this.teams(), racing: this.racing, cup: this.cup && !this.racing ? this.cup.state() : null,
-      players: [...this.players.values()].map(({ id, name, car, color, score, team, ws }) => ({ id, name, car, color, score, team, on: !!ws })),
+      screens: this.audience().length - this.online().length,
+      players: [...this.players.values()].map(({ id, name, car, color, score, team, pad, ws }) => ({ id, name, car, color, score, team, pad, on: !!ws })),
     });
   }
 
   summary() {
-    return { code: this.code, host: this.players.get(this.host)?.name ?? '', count: this.online().length, max: MAX_PLAYERS, racing: this.racing, track: this.opts.track, mode: this.opts.mode };
+    return { code: this.code, host: this.players.get(this.host)?.name ?? '', count: this.online().length, max: MAX_PLAYERS, screens: this.audience().length - this.online().length, racing: this.racing, track: this.opts.track, mode: this.opts.mode };
   }
 }
 

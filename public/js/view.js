@@ -1,6 +1,6 @@
 /** The camera and everything that moves. One canvas, no per-frame allocation of pictures. */
 import { ITEM } from '../../shared/sim.js';
-import { MARGIN, bakeTrack, drawTiles, lightsOf, paintTiles, snowsOn } from './bake.js';
+import { MARGIN, bakeTrack, drawFloor, drawTiles, lightsOf, paintTiles, snowsOn } from './bake.js';
 import { CarSprites } from './cars.js';
 import { bombCanvas, boxCanvas, itemCanvas } from './icons.js';
 import { K, makeCanvas } from './paint.js';
@@ -12,6 +12,7 @@ const SKIDS = 420;
 const WARM_MS = 2; // time per frame for preparing car pictures ahead of need
 const PAINT_MS = 5; // time per frame for painting a new track
 const PUFFS = { high: 110, low: 40 };
+const BIG = 1.6; // cars on the picture of the whole table would be hard to find in their true size
 const PAPER = ['#ffc21f', '#ffffff', '#e5352b', '#1f6fe0', '#17a35b']; // confetti
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -29,6 +30,14 @@ function puffSprite(color, s) {
   return c;
 }
 
+/** The part of the desk that has to be seen: the road, or all of an arena. */
+function frameOf({ arena, line, half, w, h }) {
+  if (arena) return { x: w / 2, y: h / 2, w: w + 60, h: h + 60 };
+  const [xs, ys] = ['x', 'y'].map((k) => line.map((s) => s[k]));
+  const [l, r, t, b] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  return { x: (l + r) / 2, y: (t + b) / 2, w: r - l + half * 2 + 100, h: b - t + half * 2 + 100 };
+}
+
 export class View {
   constructor(canvas) {
     this.canvas = canvas;
@@ -38,8 +47,10 @@ export class View {
     this.baked = null;
     this.old = null; // the same track at the size before, shown until the new picture is painted
     this.cam = { x: 0, y: 0, set: false };
+    this.whole = null;
     this.shake = 0;
     this.tags = new Map();
+    this.rows = new Map(); // where the name of a car was in the last frame
     this.clearMarks();
     this.fit();
   }
@@ -60,19 +71,25 @@ export class View {
     this.canvas.height = Math.round(h * fit);
     // rounded so that small window changes do not repaint the whole track
     const area = VIEW_AREA * (this.track?.zoom ?? 1) ** 2;
-    const scale = Math.round(Math.sqrt((this.canvas.width * this.canvas.height) / area) * 50) / 50;
-    if (scale === this.scale) return;
-    this.scale = scale;
-    this.cars = new CarSprites(scale);
+    let scale = Math.round(Math.sqrt((this.canvas.width * this.canvas.height) / area) * 50) / 50;
+    const all = this.whole && this.track;
+    if (all) {
+      const { w: tw, h: th } = frameOf(this.track);
+      scale = Math.floor(Math.min((this.canvas.width * (1 - this.whole.left - this.whole.right)) / tw, this.canvas.height / th) * 100) / 100;
+    }
+    const big = all ? BIG : 1;
+    if (scale === this.scale && big === this.big) return;
+    Object.assign(this, { scale, big });
+    this.cars = new CarSprites(scale * big);
     this.extras = new Extras(scale);
-    this.box = boxCanvas(scale);
-    this.bomb = bombCanvas(scale);
+    this.box = boxCanvas(scale * Math.sqrt(big));
+    this.bomb = bombCanvas(scale * big);
     this.spill = itemCanvas(ITEM.spill, 62 * scale);
-    this.band = itemCanvas(ITEM.band, 50 * scale);
-    this.dust = puffSprite('rgba(255,255,255,.75)', scale);
-    this.fire = puffSprite('rgba(255,170,40,.95)', scale);
+    this.band = itemCanvas(ITEM.band, 50 * scale * Math.sqrt(big));
+    this.dust = puffSprite('rgba(255,255,255,.75)', scale * big);
+    this.fire = puffSprite('rgba(255,170,40,.95)', scale * big);
     this.paper = PAPER.map((color) => {
-      const c = makeCanvas(9 * scale, 6 * scale);
+      const c = makeCanvas(9 * scale * big, 6 * scale * big);
       const g = c.getContext('2d');
       g.fillStyle = color;
       g.fillRect(0, 0, c.width, c.height);
@@ -92,6 +109,14 @@ export class View {
   setQuality(q) {
     if (q === this.quality) return;
     this.quality = q;
+    this.fit();
+  }
+
+  /** The whole track in one picture: { left, right } are the parts of the screen that panels cover. null: go with a car. */
+  setWhole(whole) {
+    if (this.whole?.left === whole?.left && this.whole?.right === whole?.right) return;
+    this.whole = whole;
+    this.cam.set = false;
     this.fit();
   }
 
@@ -168,7 +193,12 @@ export class View {
   /* ---------- drawing ---------- */
 
   follow(target, dt) {
-    const { cam, track, scale } = this;
+    const { cam, track, scale, whole } = this;
+    if (whole) {
+      const { x, y } = frameOf(track);
+      Object.assign(cam, { x: x + ((whole.right - whole.left) * this.canvas.width) / 2 / scale, y });
+      return;
+    }
     const hw = this.canvas.width / scale / 2;
     const hh = this.canvas.height / scale / 2;
     const tx = target.x + target.vx * 0.3;
@@ -187,7 +217,7 @@ export class View {
     const key = `${text}|${me}`;
     let t = this.tags.get(key);
     if (t) return t;
-    const px = Math.max(11, Math.round(14 * this.scale));
+    const px = Math.max(11, Math.round(this.whole ? this.canvas.height / 52 : 14 * this.scale));
     const font = `700 ${px}px Onest, sans-serif`;
     this.ctx.font = font;
     t = makeCanvas(this.ctx.measureText(text).width + px, px * 1.55);
@@ -273,7 +303,9 @@ export class View {
     ctx.globalAlpha = 1;
     if (this.quality === 'high' && !calm.matches && snowsOn(this.track)) this.extras.snow(pen);
     this.drawGhostTags(ghosts, shown, X, Y);
-    for (const p of shown.sort((a, b) => a.me - b.me)) this.drawLabels(p, X, Y); // our own name on top of the crowd
+    this.taken = [];
+    shown.sort((a, b) => (this.whole ? a.id - b.id : a.me - b.me)); // our own name on top of the crowd
+    for (const p of shown) this.drawLabels(p, X, Y);
   }
 
   /** All ghosts start from the same place: a tag is left out while it would lie on another one. */
@@ -294,10 +326,7 @@ export class View {
   drawGround(ox, oy) {
     const { ctx, canvas, baked } = this;
     if (!this.painting) this.old = null;
-    if (this.painting || ox < 0 || oy < 0 || ox + canvas.width > baked.w || oy + canvas.height > baked.h) {
-      ctx.fillStyle = baked.floor;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-    }
+    if (this.painting || ox < 0 || oy < 0 || ox + canvas.width > baked.w || oy + canvas.height > baked.h) drawFloor(ctx, baked, ox, canvas.width, canvas.height);
     if (this.old) drawTiles(ctx, this.old, baked.scale, ox, oy, canvas.width, canvas.height);
     drawTiles(ctx, baked, baked.scale, ox, oy, canvas.width, canvas.height);
   }
@@ -324,9 +353,10 @@ export class View {
     this.cars.draw(ctx, p.model, p.color, p.a, x, y, p.z, size);
     ctx.globalAlpha = 1;
     if (p.fall > 0) return;
+    const { big } = this;
     if (p.shield > 0) {
       ctx.beginPath();
-      ctx.arc(x, y - (p.z * K + 7) * s, 32 * s, 0, 6.29);
+      ctx.arc(x, y - (p.z * K + 7) * s, 32 * s * big, 0, 6.29);
       ctx.fillStyle = 'rgba(255,194,31,.2)';
       ctx.fill();
       ctx.strokeStyle = '#ffc21f';
@@ -339,7 +369,7 @@ export class View {
       if (p.y >= o.y || p.z > o.h || p.x < c.x - 30 || p.x > c.x + c.w + 30 || p.y < c.y - 30) continue;
       const slope = o.r ? 0 : Math.tan(((o.a + Math.PI / 4) % (Math.PI / 2)) - Math.PI / 4);
       if (p.y > o.y + slope * (p.x - o.x)) continue;
-      const R = 34;
+      const R = 34 * big;
       const x0 = Math.max(c.x, p.x - R);
       const x1 = Math.min(c.x + c.w, p.x + R);
       const y0 = Math.max(c.y, p.y - R - 20);
@@ -350,12 +380,29 @@ export class View {
     }
   }
 
+  /** The whole table: names of a crowd would lie on each other. The next free place around the car, if possible the last one. */
+  spot(id, x, y, { width, height }) {
+    const s = this.scale * this.big;
+    const h = height + 2;
+    const rows = [y - 28 * s - h, y + 22 * s, y - 28 * s - h * 2, y + 22 * s + h];
+    const free = (r) => !this.taken.some((o) => Math.abs(o.x - x) < (o.width + width) / 2 && Math.abs(o.y - rows[r]) < h);
+    const row = [this.rows.get(id) ?? 0, 0, 1, 2, 3].find(free) ?? 0;
+    this.rows.set(id, row);
+    this.taken.push({ x, y: rows[row], width });
+    return rows[row];
+  }
+
   drawLabels(p, X, Y) {
     const { ctx, scale: s } = this;
     if (p.fall > 0) return;
     const x = X(p.x);
     let y = Y(p.y) - (p.z * K + 40) * s;
-    if (p.name) {
+    if (this.whole && p.name && !p.bot) {
+      const t = this.tag(p.name, p.me);
+      const top = this.spot(p.id, x, Y(p.y), t);
+      ctx.drawImage(t, Math.round(x - t.width / 2), Math.round(top));
+      y = Math.min(y, top);
+    } else if (p.name && !this.whole) {
       const t = this.tag(p.name, p.me);
       ctx.drawImage(t, Math.round(x - t.width / 2), Math.round(y - t.height));
       y -= t.height + 3 * s;
@@ -383,7 +430,7 @@ export class View {
     const key = `say|${text}`;
     let t = this.tags.get(key);
     if (t) return t;
-    const px = Math.max(14, Math.round(18 * this.scale));
+    const px = Math.max(14, Math.round(this.whole ? this.canvas.height / 40 : 18 * this.scale));
     const font = `700 ${px}px Onest, sans-serif`;
     this.ctx.font = font;
     const w = this.ctx.measureText(text).width + px * 1.4;
