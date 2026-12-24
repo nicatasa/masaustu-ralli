@@ -322,11 +322,13 @@ export function resetHud(race) {
   for (const id of ['lap', 'clock']) $(id).classList.remove('hot');
 }
 
+const slotArt = new Map(); // item: its picture, large enough for a television
 function showItem(item) {
   if (item === shownItem) return;
   shownItem = item;
+  if (item && !slotArt.has(item)) slotArt.set(item, itemCanvas(item, 160));
   $('slot').classList.toggle('full', item > 0);
-  $('slot').firstElementChild.replaceChildren(...(item ? [itemCanvas(item, 160)] : []));
+  $('slot').firstElementChild.replaceChildren(...(item ? [slotArt.get(item)] : []));
   set('slotName', ITEM_NAMES[item] ?? '');
 }
 

@@ -135,11 +135,11 @@ export class CarSprites {
     return sheet[i];
   }
 
-  /** Prepare missing angles a few at a time, the nearest first, so that a bend does not have to wait for them. */
+  /** Prepare missing angles a few at a time, the nearest first, so that a bend does not have to wait for them. True: all are there. */
   warm(cars, budget) {
     const looks = new Map(cars.map((c) => [`${c.model}${c.color}`, c]));
     const all = [...looks.keys()].join();
-    if (this.ready === all) return;
+    if (this.ready === all) return true;
     for (const key of this.sheets.keys()) if (!looks.has(key)) this.sheets.delete(key); // left over from the last race
     const end = performance.now() + budget;
     for (let turn = 0; turn <= FRAMES / 2; turn++)
@@ -147,9 +147,10 @@ export class CarSprites {
         for (const n of [Math.round(a / STEP) + turn, Math.round(a / STEP) - turn]) {
           if (this.sheets.get(key)?.[turnOf(n)]) continue;
           this.frame(model, color, turnOf(n));
-          if (performance.now() > end) return;
+          if (performance.now() > end) return false;
         }
     this.ready = all;
+    return true;
   }
 
   /** (x, y) in screen pixels is the point on the ground under the car. */

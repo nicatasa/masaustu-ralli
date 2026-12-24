@@ -11,6 +11,7 @@ const MAX_PIXELS = { high: 1920 * 1080, low: 1120 * 630 };
 const SKIDS = 420;
 const WARM_MS = 2; // time per frame for preparing car pictures ahead of need
 const EARLY_MS = 6; // the same before the start, when nothing moves yet
+const CALL = 'Müdir zəng edir';
 const PAINT_MS = 5; // time per frame for painting a new track
 const PUFFS = { high: 110, low: 40 };
 const MAIL = 0.45; // seconds from the sender of an invitation to the guest
@@ -47,6 +48,7 @@ export class View {
     this.track = null;
     this.baked = null;
     this.old = null; // the same track at the size before, shown until the new picture is painted
+    this.steps = null; // see prepare
     this.cam = { x: 0, y: 0, set: false };
     this.whole = null;
     this.shake = 0;
@@ -132,6 +134,12 @@ export class View {
     this.old = this.baked = null;
     this.fit(); // a small arena is seen from further away
     this.baked ??= bakeTrack(track, this.scale);
+  }
+
+  /** Before the start there is time for pictures that would else be painted in the middle of the race. One step per frame. */
+  prepare(alive) {
+    this.steps ??= [...this.baked.covers.map((c) => () => c.img), ...(alive ? [...this.extras.steps(this.track.phone), () => this.bubble(CALL)] : [])];
+    this.steps.shift()?.();
   }
 
   /* ---------- effects ---------- */
@@ -284,7 +292,9 @@ export class View {
     if (paw) this.extras.pawShadow(pen, paw);
 
     const ghosts = scene.ghosts.filter((g) => seen(g.x, g.y));
-    this.cars.warm([...poses, ...scene.ghosts], scene.early && !this.painting ? EARLY_MS : WARM_MS);
+    const early = scene.early && !this.painting;
+    if (this.cars.warm([...poses, ...scene.ghosts], early ? EARLY_MS : WARM_MS) && early) this.prepare(scene.alive);
+    else this.steps = null;
     ctx.globalAlpha = 0.42;
     for (const g of ghosts) this.cars.draw(ctx, g.model, g.color, g.a, X(g.x), Y(g.y));
     ctx.globalAlpha = 1;
@@ -333,7 +343,7 @@ export class View {
     shown.sort((a, b) => (this.whole ? a.id - b.id : a.me - b.me)); // our own name on top of the crowd
     for (const p of shown) this.drawLabels(p, X, Y);
     if (calling) {
-      const t = this.bubble('Müdir zəng edir');
+      const t = this.bubble(CALL);
       ctx.drawImage(t, Math.round(X(phone.x) - t.width / 2), Math.round(Y(phone.y) - 44 * s - t.height));
     }
   }

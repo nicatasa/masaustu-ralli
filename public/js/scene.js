@@ -215,8 +215,11 @@ export class Extras {
     ctx.globalAlpha = 1;
   }
 
-  /** The shadow of the arm, and the warning: the place that the paw has chosen. */
-  pawShadow({ ctx, X, Y }, paw) {
+  arm() {
+    return this.picture('arm', ARM + 80, paintArm, ARM_H, ARM + 10);
+  }
+
+  armShadow() {
     const { s } = this;
     if (!this.art.has('arm shadow'))
       this.art.set('arm shadow', softCanvas((ARM + 120) * s, (ARM_H + 60) * s, (c) => {
@@ -226,23 +229,46 @@ export class Extras {
         armPath(c);
         c.fill();
       }));
-    const img = this.art.get('arm shadow');
+    return this.art.get('arm shadow');
+  }
+
+  /** The place that the paw has chosen gets dark. */
+  spot() {
+    return this.picture('paw spot', 150, (c) => {
+      const g = c.createRadialGradient(0, 0, 0, 0, 0, 75);
+      g.addColorStop(0, 'rgba(12,8,30,1)');
+      g.addColorStop(0.55, 'rgba(12,8,30,.85)');
+      g.addColorStop(1, 'rgba(12,8,30,0)');
+      c.fillStyle = g;
+      c.fillRect(-75, -75, 150, 150);
+    });
+  }
+
+  callLight() {
+    return this.glow('#5aa2ff', 330);
+  }
+
+  callScreen(phone) {
+    return this.picture('call', phone.hw * 2, (c) => paintCall(c, phone), phone.hh * 2);
+  }
+
+  /** What the living table can need at any moment, as steps that paint one picture each. */
+  steps(phone) {
+    return [() => this.armShadow(), () => this.arm(), () => this.spot(), () => this.callLight(), () => this.callScreen(phone)];
+  }
+
+  /** The shadow of the arm, and the warning: the place that the paw has chosen. */
+  pawShadow({ ctx, X, Y }, paw) {
+    const { s } = this;
+    const img = this.armShadow();
     const g = gesture(paw, paw.n);
     ctx.globalAlpha = 0.34 * clamp(1.4 - g.z / 160, 0.4, 1);
     this.stamp(ctx, img, X(g.x + 6 + g.z * 0.5), Y(g.y + 6 + g.z * 0.35), g.a, 1, (ARM + 20) * s, img.height / 2);
     if (paw.n < PAW.warn) {
       const near = clamp(paw.n / PAW.warn, 0, 1);
-      const spot = this.picture('paw spot', 150, (c) => {
-        const g2 = c.createRadialGradient(0, 0, 0, 0, 0, 75);
-        g2.addColorStop(0, 'rgba(12,8,30,1)');
-        g2.addColorStop(0.55, 'rgba(12,8,30,.85)');
-        g2.addColorStop(1, 'rgba(12,8,30,0)');
-        c.fillStyle = g2;
-        c.fillRect(-75, -75, 150, 150);
-      });
       const [x, y] = [X(paw.x), Y(paw.y)];
       ctx.globalAlpha = 0.2 + near * 0.55;
-      this.stamp(ctx, spot, x, y, 0, 0.3 + near * 0.7);
+      this.stamp(ctx, this.spot(), x, y, 0, 0.3 + near * 0.7);
       // a dark road hides the shadow: a ring around it, and a second one that closes in on it
       for (const [r, color, alpha] of [[PAW.r + 4, '#ff5136', 1], [PAW.r + 4 + (1 - near) * 120, '#ffffff', near]]) {
         ctx.globalAlpha = alpha;
@@ -258,7 +284,7 @@ export class Extras {
 
   paw({ ctx, X, Y }, paw) {
     const { s } = this;
-    const img = this.picture('arm', ARM + 80, paintArm, ARM_H, ARM + 10);
+    const img = this.arm();
     const g = gesture(paw, paw.n);
     this.stamp(ctx, img, X(g.x), Y(g.y) - g.z * K * s, g.a, 1 + g.z / 900, (ARM + 10) * s, img.height / 2);
   }
@@ -268,7 +294,7 @@ export class Extras {
     const { s } = this;
     const age = mod(n - RING.first, RING.every); // of the last shake
     const strong = n < RING.first ? 0 : Math.max(0, 1 - age / 20);
-    const glow = this.glow('#5aa2ff', 330);
+    const glow = this.callLight();
     ctx.globalAlpha = 0.28 + strong * 0.4;
     ctx.drawImage(glow, X(phone.x) - glow.width / 2, Y(phone.y) - glow.height / 2);
     if (n >= RING.first)
@@ -283,7 +309,7 @@ export class Extras {
         ctx.stroke();
       }
     ctx.globalAlpha = 1;
-    const img = this.picture('call', phone.hw * 2, (c) => paintCall(c, phone), phone.hh * 2);
+    const img = this.callScreen(phone);
     this.stamp(ctx, img, X(phone.x + Math.sin(n * 2.3) * 3.4 * strong), Y(phone.y - phone.h * K + Math.cos(n * 1.9) * 2 * strong), phone.a + Math.sin(n * 1.7) * 0.035 * strong);
   }
 
