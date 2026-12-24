@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CarSprites } from '../public/js/cars.js';
+import { Extras } from '../public/js/scene.js';
+import { TRACK_LIST, getTrack } from '../shared/tracks.js';
 
 /** Canvases that swallow every call; only their number matters here. */
 let made = 0;
@@ -37,6 +39,16 @@ test('what the cars need next is prepared first: all of them as they stand, then
   assert.equal(count(grid), 0);
   for (let i = 0; i < 2 * grid.length; i++) sprites.warm(grid, -1);
   assert.equal(count(turned(0.09)) + count(turned(-0.09)), 0);
+});
+
+test('the pictures of the living table can be prepared for every track, also where no phone lies', () => {
+  for (const { id } of TRACK_LIST) {
+    const extras = new Extras(1);
+    const { phone } = getTrack(id);
+    const steps = extras.steps(phone);
+    for (const step of steps) step();
+    assert.equal(steps.length, phone ? 5 : 3, id);
+  }
 });
 
 test('pictures of cars that left are thrown away, or a long evening would fill the memory', () => {

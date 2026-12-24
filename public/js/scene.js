@@ -252,9 +252,10 @@ export class Extras {
     return this.picture('call', phone.hw * 2, (c) => paintCall(c, phone), phone.hh * 2);
   }
 
-  /** What the living table can need at any moment, as steps that paint one picture each. */
+  /** What the living table can need at any moment, as steps that paint one picture each. Not every desk has a phone. */
   steps(phone) {
-    return [() => this.armShadow(), () => this.arm(), () => this.spot(), () => this.callLight(), () => this.callScreen(phone)];
+    const call = [() => this.callLight(), () => this.callScreen(phone)];
+    return [() => this.armShadow(), () => this.arm(), () => this.spot(), ...(phone ? call : [])];
   }
 
   /** The shadow of the arm, and the warning: the place that the paw has chosen. */
