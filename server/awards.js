@@ -14,6 +14,7 @@ const COUNTED = [
   ['cat', 2],
   ['fall', 2],
   ['sniper', 2],
+  ['meet', 2],
   ['dizzy', 3],
   ['bomb', 3],
   ['drift', 3],
@@ -38,7 +39,7 @@ export class Tally {
     const { world } = this;
     for (const e of world.events) {
       if (e.e === 'turbo') this.add(e.id, 'drift');
-      else if (e.e === 'fall') this.add(e.id, 'fall');
+      else if (e.e === 'fall' || e.e === 'meet') this.add(e.id, e.e);
       else if (e.e === 'goal') this.add(e.id, e.own ? 'own' : 'goals');
       else if (e.e === 'hit' && e.p > HARD_HIT) this.add(e.id, 'crash');
       else if (e.e === 'use' && e.i === ITEM.coffee) this.add(e.id, 'coffee');

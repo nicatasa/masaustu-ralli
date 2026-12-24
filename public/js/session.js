@@ -17,7 +17,7 @@ class Session {
   constructor(world, roster, meId) {
     this.world = world;
     this.meId = meId;
-    const fresh = () => ({ before: null, ex: 0, ey: 0, ea: 0, say: '', sayFor: 0 });
+    const fresh = () => ({ before: null, ex: 0, ey: 0, ea: 0, jump: Infinity, say: '', sayFor: 0 });
     this.look = new Map(roster.map((r) => [r.id, { name: r.name, model: r.car, color: COLORS[r.color], bot: r.bot, crown: r.crown, ...fresh() }]));
     if (world.ball) this.look.set(world.ball.id, { ...fresh(), roll: 0 });
     this.left = 0;
@@ -77,7 +77,7 @@ class Session {
     return this.world.cars.map((c) => {
       const l = this.look.get(c.id);
       return {
-        ...this.place(c, l), id: c.id, vx: c.vx, vy: c.vy, drift: c.drift, charge: c.charge, boost: c.boost, spin: c.spin, slow: c.slow, shield: c.shield, inv: c.inv, fall: c.fall,
+        ...this.place(c, l), id: c.id, vx: c.vx, vy: c.vy, drift: c.drift, charge: c.charge, boost: c.boost, spin: c.spin, slow: c.slow, meet: c.meet, shield: c.shield, inv: c.inv, fall: c.fall,
         name: l.name, model: l.model, color: l.color, bot: l.bot, crown: l.crown, me: c.id === this.meId, hidden: !!c.out, bomb: bomb.id === c.id ? bomb.fuse : 0, say: l.sayFor > 0 ? l.say : '',
       };
     });
@@ -235,11 +235,18 @@ export class Race extends Session {
       const d = Math.hypot(dx, dy);
       if (c.id === this.meId) this.fix = d;
       if (c === world.ball) this.fixBall = d;
-      if (d > SNAP_DISTANCE) continue;
+      const jumped = s.k >= l.jump;
+      if (jumped) l.jump = Infinity;
+      if (jumped || d > SNAP_DISTANCE) continue;
       l.ex = dx;
       l.ey = dy;
       l.ea = wrapAngle(old.a - now.a);
     }
+  }
+
+  /** These cars have exchanged their places in tick k: show them there at once instead of letting them slide across the table. */
+  jump(ids, k) {
+    for (const id of ids) this.look.get(id).jump = k;
   }
 
   ranking() {

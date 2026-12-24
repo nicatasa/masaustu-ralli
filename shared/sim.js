@@ -19,7 +19,7 @@ export const DRIFT = 4;
 export const USE = 8;
 export const RESET = 16;
 
-export const ITEM = { none: 0, coffee: 1, spill: 2, band: 3, shield: 4, deadline: 5 };
+export const ITEM = { none: 0, coffee: 1, spill: 2, band: 3, shield: 4, deadline: 5, meet: 6, swap: 7 };
 
 const MAX_ROAD = 520;
 const MAX_DESK = 310;
@@ -35,6 +35,7 @@ const AFTER_WINNER = 25;
 const MAX_LAP = 90; // seconds per lap before a race nobody finishes is closed
 const AFTER_PEOPLE = 4;
 const BOMB_REST = 2;
+const MEETING = 2;
 
 export const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -60,9 +61,9 @@ export function addCar(world, id, slot, total, pace = 1, team = 0) {
   const car = {
     id, x: s.x, y: s.y, z: 0, vx: 0, vy: 0, vz: 0, a: s.a, st: 0,
     steer: 0, keys: 0, was: 0,
-    drift: 0, charge: 0, boost: 0, spin: 0, slow: 0, shield: 0, inv: 0, fall: 0,
+    drift: 0, charge: 0, boost: 0, spin: 0, slow: 0, meet: 0, shield: 0, inv: 0, fall: 0,
     item: 0, idx: s.idx, total: s.idx - n, lost: 0, pace,
-    fin: 0, out: 0, lapDone: -1, lapAt: 0, best: 0, bot: false, team, goals: 0,
+    fin: 0, out: 0, lapDone: -1, lapAt: 0, moved: false, best: 0, bot: false, team, goals: 0,
   };
   world.cars.push(car);
   if (world.ball) kickOff(world);
@@ -74,7 +75,7 @@ const emit = (world, e) => world.events.push(e);
 export function respawn(world, c) {
   const { track } = world;
   const s = track.arena ? { x: track.w / 2, y: 190, a: Math.PI / 2 } : track.line[c.idx];
-  Object.assign(c, { x: s.x, y: s.y, z: 30, vx: 0, vy: 0, vz: 0, a: s.a, st: 0, drift: 0, charge: 0, boost: 0, spin: 0, fall: 0, lost: 0, inv: 1.5 });
+  Object.assign(c, { x: s.x, y: s.y, z: 30, vx: 0, vy: 0, vz: 0, a: s.a, st: 0, drift: 0, charge: 0, boost: 0, spin: 0, meet: 0, fall: 0, lost: 0, inv: 1.5 });
 }
 
 const inZone = (z, x, y) => {
@@ -91,7 +92,7 @@ function drive(world, c, dt) {
   const sin = Math.sin(c.a);
   let vf = c.vx * cos + c.vy * sin;
   let vl = -c.vx * sin + c.vy * cos;
-  const live = world.time >= 0 && c.spin <= 0 && !frozen(world);
+  const live = world.time >= 0 && c.spin <= 0 && c.meet <= 0 && !frozen(world);
   const steer = live ? c.steer : 0;
   const gas = live && c.keys & GAS;
   const brake = live && c.keys & BRAKE;
@@ -138,7 +139,10 @@ function drive(world, c, dt) {
       vl *= Math.exp(-2.6 * dt);
     }
 
-    for (const p of track.pads)
+    if (c.meet > 0) {
+      vf *= Math.exp(-7 * dt);
+      vl *= Math.exp(-7 * dt);
+    } else for (const p of track.pads)
       if (inZone(p, c.x, c.y) >= 0) {
         if (c.boost < 0.4) emit(world, { e: 'pad', id: c.id });
         c.boost = Math.max(c.boost, 0.6);
@@ -276,22 +280,31 @@ export const standings = (world) =>
     return world.mode === 'knock' ? b.total - a.total : 0;
   });
 
-const rollItem = (world, c) => {
-  if (world.track.arena) return [1, 1, 2, 3, 3, 5][Math.floor(world.rng() * 6)];
+/** Who is behind finds the stronger things; for the leader nothing that needs somebody ahead. */
+function bagOf(world, c) {
+  if (world.track.arena) return [1, 1, 2, 3, 3, 5, 6, 7];
   const alive = standings(world).filter((x) => !x.out);
   const rank = alive.indexOf(c) / Math.max(1, alive.length - 1);
-  const bag = rank < 0.25 ? [2, 2, 4, 4, 3, 1] : rank < 0.7 ? [1, 1, 2, 3, 3, 4] : [1, 1, 1, 3, 3, 5];
+  return rank < 0.25 ? [2, 2, 4, 4, 3, 1] : rank < 0.7 ? [1, 1, 2, 3, 3, 4, 6] : [1, 1, 1, 3, 3, 5, 6, 7];
+}
+
+const rollItem = (world, c) => {
+  const bag = bagOf(world, c);
   return bag[Math.floor(world.rng() * bag.length)];
 };
 
+/** The folder takes one attack. */
+function blocked(world, c, by) {
+  if (c.shield <= 0) return false;
+  c.shield = 0;
+  c.inv = 0.6;
+  emit(world, { e: 'block', id: c.id, by });
+  return true;
+}
+
 function hurt(world, c, by) {
   if (c.inv > 0 || c.fall > 0 || c.spin > 0) return false;
-  if (c.shield > 0) {
-    c.shield = 0;
-    c.inv = 0.6;
-    emit(world, { e: 'block', id: c.id });
-    return true;
-  }
+  if (blocked(world, c, by)) return true;
   c.spin = 1;
   c.inv = 2;
   c.drift = 0;
@@ -301,7 +314,28 @@ function hurt(world, c, by) {
   return true;
 }
 
+/** Whom an invitation or a reply reaches: the next one ahead who has not just been hit. An arena has no ahead. */
+function rival(world, c, item) {
+  const free = (o) => o !== c && !o.out && !o.fin && !ally(o, c) && o.inv <= 0 && o.spin <= 0 && o.fall <= 0;
+  if (!world.track.arena) {
+    const order = standings(world);
+    return order.slice(0, order.indexOf(c)).findLast(free);
+  }
+  const from = world.ball ?? c;
+  const way = (o) => (o.x - from.x) ** 2 + (o.y - from.y) ** 2;
+  return world.cars.filter(free).sort((a, b) => way(a) - way(b)).at(item === ITEM.swap && !world.ball ? -1 : 0);
+}
+
+/** Two cars exchange everything that belongs to their place. What is left of this lap counts, but not as a record. */
+function trade(world, c, o) {
+  for (const k of ['x', 'y', 'z', 'vx', 'vy', 'vz', 'a', 'idx', 'total']) [c[k], o[k]] = [o[k], c[k]];
+  for (const one of [c, o]) Object.assign(one, { drift: 0, charge: 0, lost: 0, moved: true });
+  emit(world, { e: 'swap', id: c.id, to: o.id, k: world.tick });
+}
+
 function useItem(world, c) {
+  const other = c.item === ITEM.meet || c.item === ITEM.swap ? rival(world, c, c.item) : c;
+  if (!other) return void emit(world, { e: 'none', id: c.id }); // and keep it
   const cos = Math.cos(c.a);
   const sin = Math.sin(c.a);
   const base = { id: world.nextEnt, own: c.id, age: 0 };
@@ -320,9 +354,14 @@ function useItem(world, c) {
     const me = rank.indexOf(c);
     rank.forEach((o, i) => {
       if (o === c || o.out || o.fin || ally(o, c) || (!world.track.arena && i > me)) return;
-      if (o.shield > 0) o.shield = 0;
-      else o.slow = 2.6;
+      if (!blocked(world, o, c.id)) o.slow = 2.6;
     });
+  } else if ((item === ITEM.meet || item === ITEM.swap) && !blocked(world, other, c.id)) {
+    if (item === ITEM.swap) trade(world, c, other);
+    else {
+      Object.assign(other, { meet: MEETING, inv: MEETING + 0.6, drift: 0, charge: 0, boost: 0 });
+      emit(world, { e: 'meet', id: other.id, by: c.id });
+    }
   }
   emit(world, { e: 'use', id: c.id, i: item });
 }
@@ -407,10 +446,12 @@ const RULES = {
       const lap = Math.floor(c.total / n);
       if (c.fin || lap <= c.lapDone) continue;
       const took = world.time - c.lapAt;
+      const whole = !c.moved;
       c.lapDone = lap;
       c.lapAt = world.time;
+      c.moved = false;
       if (lap === 0) continue; // crossed the start line for the first time
-      c.best = c.best ? Math.min(c.best, took) : took;
+      if (whole) c.best = c.best ? Math.min(c.best, took) : took;
       emit(world, { e: 'lap', id: c.id, n: lap, s: took });
       if (lap >= laps) {
         c.fin = world.time;
@@ -466,7 +507,7 @@ export function stepWorld(world, dt = DT) {
   const live = world.time >= 0;
   for (const c of world.cars) {
     if (c.out) continue;
-    for (const k of ['boost', 'spin', 'slow', 'shield', 'inv']) if (c[k] > 0) c[k] = Math.max(0, c[k] - dt);
+    for (const k of ['boost', 'spin', 'slow', 'meet', 'shield', 'inv']) if (c[k] > 0) c[k] = Math.max(0, c[k] - dt);
     if (c.fall > 0) {
       c.fall -= dt;
       c.x += c.vx * dt * 0.5;
@@ -481,7 +522,7 @@ export function stepWorld(world, dt = DT) {
     collide(world, c);
     if (world.authority && live) {
       const hit = c.keys & ~c.was;
-      if (hit & USE && c.item && c.spin <= 0 && !c.fin && !frozen(world)) useItem(world, c);
+      if (hit & USE && c.item && c.spin <= 0 && c.meet <= 0 && !c.fin && !frozen(world)) useItem(world, c);
       // not in an arena: there it would be an escape from the bomb
       if (hit & RESET && c.inv <= 0 && !world.track.arena) respawn(world, c);
       c.was = c.keys;
@@ -508,7 +549,7 @@ export function stepWorld(world, dt = DT) {
 
 const r2 = (v) => Math.round(v * 100) / 100;
 const r4 = (v) => Math.round(v * 1e4) / 1e4;
-const TWO = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'charge', 'boost', 'spin', 'slow', 'shield', 'inv', 'fall', 'fin', 'out', 'best'];
+const TWO = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'charge', 'boost', 'spin', 'slow', 'meet', 'shield', 'inv', 'fall', 'fin', 'out', 'best'];
 const FOUR = ['a', 'st', 'steer', 'pace'];
 const RAW = ['id', 'keys', 'drift', 'item', 'idx', 'total', 'team', 'goals'];
 

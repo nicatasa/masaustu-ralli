@@ -259,7 +259,8 @@ const near = (id) => view.whole || (remote() ? id === me.id : close(carOf(id)));
 
 /** A controller tells the hand what the eyes may miss on the big screen. */
 const buzz = (pattern) => remote() && navigator.vibrate?.(pattern);
-const BUZZ = { box: 35, use: 45, spin: 260, lap: [60, 60, 60], fin: [80, 60, 80, 60, 220], pass: [130, 60, 130], out: 420, block: 90 };
+const BUZZ = { box: 35, use: 45, spin: 260, lap: [60, 60, 60], fin: [80, 60, 80, 60, 220], pass: [130, 60, 130], out: 420, block: 90, meet: [180, 80, 180], swap: [60, 40, 60, 40, 160] };
+const WHITE = 1; // of the confetti: for letters
 
 /** Things only the server decides. */
 function serverEvent(e) {
@@ -282,7 +283,27 @@ function serverEvent(e) {
       if (e.i === ITEM.deadline) {
         play('alarm');
         if (!mine && c) banner(`${nameOf(e.id)}: DEADLINE!`, 1200);
-      } else if (near(e.id)) play({ [ITEM.coffee]: 'boost', [ITEM.band]: 'shoot', [ITEM.spill]: 'splash' }[e.i] ?? 'block');
+      } else if (near(e.id) && e.i < ITEM.deadline) play({ [ITEM.coffee]: 'boost', [ITEM.band]: 'shoot', [ITEM.spill]: 'splash', [ITEM.shield]: 'block' }[e.i]);
+      break;
+    case 'meet':
+      view.mail(e.by, e.id);
+      if (near(e.id) || e.by === me.id) play('meet');
+      if (mine) banner(`${nameOf(e.by)} sizi toplantıya çağırdı!`, 2000);
+      else if (e.by === me.id) banner(`${nameOf(e.id)} toplantıdadır!`, 1300);
+      break;
+    case 'swap':
+      race.jump([e.id, e.to], e.k);
+      for (const p of [c, carOf(e.to)]) view.confetti(p.x, p.y, 18, WHITE);
+      if (near(e.id) || near(e.to)) play('swap');
+      if (mine) banner(`${nameOf(e.to)} ilə yer dəyişdiniz!`, 1500);
+      if (e.to !== me.id) break;
+      buzz(BUZZ.swap);
+      banner(`Reply all! ${nameOf(e.id)} yerinizi aldı`, 2000);
+      break;
+    case 'none':
+      if (!mine) break;
+      play('none');
+      banner('Hələ hədəf yoxdur', 900);
       break;
     case 'spin':
       if (near(e.id)) play(e.by === CAT ? 'meow' : 'spin');
@@ -291,7 +312,10 @@ function serverEvent(e) {
       if (mine) view.shake = 1;
       else if (e.by === me.id) banner('Dəydi!', 900);
       break;
-    case 'block': if (near(e.id)) play('block'); break;
+    case 'block':
+      if (near(e.id)) play('block');
+      if (e.by === me.id) banner(`${nameOf(e.id)} qovluqla qorundu!`, 1200);
+      break;
     case 'lap': {
       const { laps } = race.world;
       if (!(mine || tv) || e.n >= laps || e.n <= lapShown) break; // on the big screen: whoever is there first

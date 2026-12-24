@@ -292,6 +292,7 @@ let bannerTimer = 0;
 export function banner(text, ms = 1500) {
   const b = $('banner');
   b.textContent = text;
+  b.classList.toggle('long', text.length > 24);
   b.classList.remove('show');
   void b.offsetWidth; // restart the animation
   b.classList.add('show');
@@ -579,6 +580,8 @@ const ITEM_HELP = {
   [ITEM.band]: 'irəli atılır, öndəki maşını izləyir',
   [ITEM.shield]: 'bir zərbəni saxlayır (9 san)',
   [ITEM.deadline]: 'sizdən öndə olan hamını yavaşladır',
+  [ITEM.meet]: 'öndəki maşını 2 saniyə dayandırır',
+  [ITEM.swap]: 'öndəki maşınla yerinizi dəyişir',
 };
 
 export function buildHelp() {

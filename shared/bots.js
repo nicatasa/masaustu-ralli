@@ -22,12 +22,14 @@ function thinkUse(brain, c, dt) {
     return 0;
   }
   brain.wait -= dt;
-  return brain.wait <= 0 && (c.item !== ITEM.band || Math.abs(c.st) < 0.3) ? USE : 0;
+  if (brain.wait > 0 || (c.item === ITEM.band && Math.abs(c.st) >= 0.3)) return 0;
+  brain.wait = 1; // still in the hand then: nobody was ahead, let go of the key and try again
+  return USE;
 }
 
 /** Rubbing against a mug for a second means: back up, wheels turned the other way. */
 function unstick(brain, c, dt, gas) {
-  brain.stuck = gas && Math.hypot(c.vx, c.vy) < 45 ? brain.stuck + dt : 0;
+  brain.stuck = gas && c.meet <= 0 && Math.hypot(c.vx, c.vy) < 45 ? brain.stuck + dt : 0;
   if (brain.stuck > 0.9) {
     brain.back = 0.6;
     brain.stuck = 0;

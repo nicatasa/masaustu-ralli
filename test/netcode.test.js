@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { Race } from '../public/js/session.js';
 import { Room } from '../server/room.js';
 import { botDrive, makeBrain } from '../shared/bots.js';
-import { DT } from '../shared/sim.js';
+import { DT, ITEM, USE } from '../shared/sim.js';
 import { makeRng } from '../shared/tracks.js';
 import { office } from './player.js';
 
@@ -102,6 +102,29 @@ test('the paw of the cat and the ringing phone push my car at once, just as the 
   assert.ok(hits >= 3 && calls >= 1, `${hits} hits, ${calls} calls: this shows nothing`);
   assert.ok(r.fix < 20, `corrected by ${r.fix.toFixed(0)}`);
 });
+
+for (const [item, name] of [[ITEM.meet, 'an invitation stops my car'], [ITEM.swap, 'a reply to all takes my place away']])
+  test(`${name} just as the server sees it`, () => {
+    const at = 60 * 8;
+    let hit = 0;
+    let worst = 0;
+    drive({
+      delay: () => 3,
+      crowd: 1,
+      seconds: 13,
+      onTick(now, { room, race }) {
+        const me = room.world.cars.find((c) => c.id === 1); // the grid is in no fixed order
+        if (now === at) {
+          room.world.cars.find((c) => c !== me).item = item;
+          room.players.get(2).tapped = USE;
+        }
+        if (me.meet > 0 || me.moved) hit++;
+        if (now > at + 12) worst = Math.max(worst, race.fix); // until then: the car has driven on while the news was on its way
+      },
+    });
+    assert.ok(hit > 110, 'nothing has happened');
+    assert.ok(worst < 1, `corrected by ${worst}`);
+  });
 
 test('after the boss has gone the car reacts at once and prediction matches the server again', () => {
   const back = 60 * 9;

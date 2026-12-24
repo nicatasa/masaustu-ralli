@@ -3,7 +3,7 @@ import { ITEM } from '../../shared/sim.js';
 import { blob, disc, makeCanvas, ringLine, rr, softCanvas } from './paint.js';
 import { makeRng } from '../../shared/tracks.js';
 
-export const ITEM_NAMES = { [ITEM.coffee]: 'Qəhvə', [ITEM.spill]: 'Dağılmış çay', [ITEM.band]: 'Rezin', [ITEM.shield]: 'Qovluq', [ITEM.deadline]: 'Deadline' };
+export const ITEM_NAMES = { [ITEM.coffee]: 'Qəhvə', [ITEM.spill]: 'Dağılmış çay', [ITEM.band]: 'Rezin', [ITEM.shield]: 'Qovluq', [ITEM.deadline]: 'Deadline', [ITEM.meet]: 'Toplantı dəvəti', [ITEM.swap]: 'Reply all' };
 
 export const ITEM_ART = {
   [ITEM.coffee](ctx) {
@@ -56,6 +56,38 @@ export const ITEM_ART = {
     ctx.stroke();
     rr(ctx, -20, -28, 11, 8, 4, '#e5352b');
     rr(ctx, 9, -28, 11, 8, 4, '#e5352b');
+  },
+  // a page of the calendar with two people on it
+  [ITEM.meet](ctx) {
+    rr(ctx, -26, -22, 52, 48, 8, '#1a2340');
+    rr(ctx, -23, -19, 46, 42, 5, '#ffffff');
+    rr(ctx, -23, -19, 46, 13, [5, 5, 0, 0], '#e5352b');
+    for (const x of [-12, 12]) rr(ctx, x - 3, -28, 6, 13, 3, '#1a2340');
+    for (const [x, color] of [[-9.5, '#1f6fe0'], [9.5, '#17a35b']]) {
+      disc(ctx, x, 2.5, 5, color);
+      ctx.beginPath();
+      ctx.arc(x, 19, 8.5, Math.PI, 0);
+      ctx.fill();
+    }
+  },
+  // a letter with the double arrow of "reply to all"
+  [ITEM.swap](ctx) {
+    rr(ctx, -28, -21, 50, 37, 6, '#8797bd');
+    rr(ctx, -25.5, -18.5, 45, 32, 4, '#ffffff');
+    ctx.lineJoin = ctx.lineCap = 'round';
+    ctx.strokeStyle = '#8797bd';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-24, -16); ctx.lineTo(-3, 1); ctx.lineTo(18, -16);
+    ctx.stroke();
+    disc(ctx, 12, 11, 18, '#ffffff');
+    disc(ctx, 12, 11, 16, '#1f6fe0');
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3.4;
+    ctx.beginPath();
+    for (const x of [1, 7]) { ctx.moveTo(x + 5, 3); ctx.lineTo(x, 8.5); ctx.lineTo(x + 5, 14); }
+    ctx.moveTo(8, 8.5); ctx.quadraticCurveTo(22, 7.5, 21, 18.5);
+    ctx.stroke();
   },
 };
 

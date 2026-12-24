@@ -33,7 +33,7 @@ export function kickOff({ track, ball, cars }) {
       const inRow = Math.min(3, mine.length - row * 3);
       Object.assign(c, {
         x: track.w / 2 + side * (330 + row * 160), y: track.h / 2 + ((i % 3) - (inRow - 1) / 2) * 190, a: side < 0 ? 0 : Math.PI,
-        z: 0, vx: 0, vy: 0, vz: 0, st: 0, drift: 0, charge: 0, boost: 0, spin: 0, slow: 0,
+        z: 0, vx: 0, vy: 0, vz: 0, st: 0, drift: 0, charge: 0, boost: 0, spin: 0, slow: 0, meet: 0,
       });
     });
   }

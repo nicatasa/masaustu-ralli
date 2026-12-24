@@ -78,7 +78,7 @@ test('a snapshot restores the same world, so prediction starts from the truth', 
 });
 
 test('every car field reaches the browser, except the ones only the server uses', () => {
-  const serverOnly = ['was', 'lost', 'lapDone', 'lapAt', 'bot'];
+  const serverOnly = ['was', 'lost', 'lapDone', 'lapAt', 'moved', 'bot'];
   const [a, b] = [true, false].map((authority) => createWorld({ trackId: 'desk', authority }));
   const [sent, got] = [a, b].map((w) => addCar(w, 1, 0, 1));
   const fields = Object.keys(sent).filter((k) => k !== 'id' && !serverOnly.includes(k));

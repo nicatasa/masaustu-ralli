@@ -44,6 +44,7 @@ export const AWARDS = {
   climb: { name: 'Geridən gələn', text: (a) => `${nth(a.n)} yerdən ${nth(a.to)} yerə` },
   fall: { name: 'Masadan ən çox düşən', text: (a) => `${a.n} dəfə` },
   sniper: { name: 'Ofis snayperi', text: (a) => `${a.n} dəqiq zərbə` },
+  meet: { name: 'Əvəzolunmaz işçi', text: (a) => `${a.n} toplantı` },
   dizzy: { name: 'Fırfıra', text: (a) => `${a.n} dəfə fırlandı` },
   bomb: { name: 'Qaynar əllər', text: (a) => `bombanı ${a.n} dəfə ötürdü` },
   drift: { name: 'Drift ustası', text: (a) => `${a.n} turbo` },

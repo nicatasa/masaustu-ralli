@@ -12,6 +12,7 @@ const SKIDS = 420;
 const WARM_MS = 2; // time per frame for preparing car pictures ahead of need
 const PAINT_MS = 5; // time per frame for painting a new track
 const PUFFS = { high: 110, low: 40 };
+const MAIL = 0.45; // seconds from the sender of an invitation to the guest
 const BIG = 1.6; // cars on the picture of the whole table would be hard to find in their true size
 const PAPER = ['#ffc21f', '#ffffff', '#e5352b', '#1f6fe0', '#17a35b']; // confetti
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -59,6 +60,7 @@ export class View {
     this.skids = new Float32Array(SKIDS * 4);
     this.skidAt = 0;
     this.puffs = [];
+    this.mails = [];
     this.wheels = new Map();
   }
 
@@ -85,6 +87,7 @@ export class View {
     this.box = boxCanvas(scale * Math.sqrt(big));
     this.bomb = bombCanvas(scale * big);
     this.crown = crownCanvas(scale * big);
+    this.invite = itemCanvas(ITEM.meet, 34 * scale * big);
     this.spill = itemCanvas(ITEM.spill, 62 * scale);
     this.band = itemCanvas(ITEM.band, 50 * scale * Math.sqrt(big));
     this.dust = puffSprite('rgba(255,255,255,.75)', scale * big);
@@ -146,8 +149,14 @@ export class View {
     }
   }
 
-  confetti(x, y, n) {
-    for (let i = 0; i < n; i++) this.burst(x, y, 1, { speed: 420, kind: 'paper', look: i % PAPER.length, vz: 130 + Math.random() * 190, life: 0.9 + Math.random() * 0.8, size: 0.8 + Math.random() * 0.7 });
+  /** look: only this one of the colours. */
+  confetti(x, y, n, look) {
+    for (let i = 0; i < n; i++) this.burst(x, y, 1, { speed: 420, kind: 'paper', look: look ?? i % PAPER.length, vz: 130 + Math.random() * 190, life: 0.9 + Math.random() * 0.8, size: 0.8 + Math.random() * 0.7 });
+  }
+
+  /** An invitation flies from one car to the other. */
+  mail(from, to) {
+    this.mails.push({ from, to, age: 0 });
   }
 
   skid(p) {
@@ -188,6 +197,7 @@ export class View {
       if (f.kind === 'paper') f.vz -= 260 * dt;
     }
     if (this.puffs.length && this.puffs.some((f) => f.age >= f.life)) this.puffs = this.puffs.filter((f) => f.age < f.life);
+    if (this.mails.length) this.mails = this.mails.filter((m) => (m.age += dt) < MAIL);
     this.shake = Math.max(0, this.shake - dt * 3);
   }
 
@@ -307,6 +317,12 @@ export class View {
       ctx.drawImage(img, X(f.x) - size / 2, Y(f.y) - f.z * K * s - size / 2, size, size);
     }
     ctx.globalAlpha = 1;
+    for (const m of this.mails) {
+      const [a, b] = [m.from, m.to].map((id) => poses.find((p) => p.id === id));
+      const t = m.age / MAIL;
+      const lift = 30 + Math.sin(t * Math.PI) * 50;
+      ctx.drawImage(this.invite, X(lerp(a.x, b.x, t)) - this.invite.width / 2, Y(lerp(a.y, b.y, t) - lift) - this.invite.height / 2);
+    }
     if (paw) this.extras.paw(pen, paw);
     if (this.quality === 'high' && !calm.matches && snowsOn(this.track)) this.extras.snow(pen);
     this.drawGhostTags(ghosts, shown, X, Y);
@@ -359,7 +375,7 @@ export class View {
     const { ctx, scale: s, big, crown } = this;
     const x = X(p.x);
     const y = Y(p.y);
-    if (p.inv > 0 && p.spin <= 0 && Math.floor(scene.time * 12) % 2) ctx.globalAlpha = 0.45;
+    if (p.inv > 0 && p.spin <= 0 && p.meet <= 0 && Math.floor(scene.time * 12) % 2) ctx.globalAlpha = 0.45;
     const size = p.fall > 0 ? Math.max(0.05, p.fall / 1.1) : 1;
     this.cars.draw(ctx, p.model, p.color, p.a, x, y, p.z, size);
     if (p.crown && !p.fall) {
@@ -426,6 +442,11 @@ export class View {
       const w = this.bomb.width * beat;
       ctx.drawImage(this.bomb, x - w / 2, y - w, w, w);
       y -= w;
+    }
+    if (p.meet > 0 && !this.mails.some((m) => m.to === p.id)) {
+      const { invite } = this;
+      ctx.drawImage(invite, Math.round(x - invite.width / 2), Math.round(y - invite.height + Math.sin(p.meet * 9) * 2 * s));
+      y -= invite.height;
     }
     if (p.say) {
       const t = this.bubble(p.say);
