@@ -45,6 +45,7 @@ function race(world, c, brain, dt) {
   let off = brain.lane * half;
   // steer around what lies on the road
   const hazards = [...world.ents.filter((e) => e.k === 'spill'), ...world.track.solids.filter((o) => o.h > 0 && (o.r ?? o.hw) < 30)];
+  if (world.alive?.paw) hazards.push(world.alive.paw);
   for (const h of hazards) {
     const dx = h.x - aim.x;
     const dy = h.y - aim.y;

@@ -40,6 +40,7 @@ export const PHRASES = ['Yol ver!', 'Bağışla!', 'Çata bilməzsən', 'Deadlin
 export const AWARDS = {
   goals: { name: 'Bombardir', text: (a) => `${a.n} qol` },
   own: { name: 'Öz qapısına', text: (a) => (a.n > 1 ? `${a.n} dəfə` : 'olur belə şeylər') },
+  cat: { name: 'Pişiyin sevimlisi', text: (a) => `${a.n} pəncə` },
   climb: { name: 'Geridən gələn', text: (a) => `${nth(a.n)} yerdən ${nth(a.to)} yerə` },
   fall: { name: 'Masadan ən çox düşən', text: (a) => `${a.n} dəfə` },
   sniper: { name: 'Ofis snayperi', text: (a) => `${a.n} dəqiq zərbə` },

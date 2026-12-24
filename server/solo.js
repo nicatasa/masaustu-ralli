@@ -10,7 +10,7 @@ export class Solo extends Room {
   constructor(code, office) {
     super(code, office);
     this.solo = true;
-    Object.assign(this.opts, { mode: 'race', laps: LAPS, fill: 0, items: false });
+    Object.assign(this.opts, { mode: 'race', laps: LAPS, fill: 0, items: false, alive: false });
   }
 
   get full() {

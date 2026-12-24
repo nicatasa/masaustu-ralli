@@ -15,7 +15,7 @@ const QUEUE_HARD = 60;
 const LATE_RESYNC = 20; // this many late inputs in a row: the line got slower for good
 const LINGER = 2.5;
 const SILENT_TICKS = 30; // half a second without input (hidden tab): let go of the pedals
-const LOCAL_EVENTS = new Set(['hit', 'bump', 'pad', 'land', 'turbo', 'fall', 'kick']); // browsers predict these themselves
+const LOCAL_EVENTS = new Set(['hit', 'bump', 'pad', 'land', 'turbo', 'fall', 'kick', 'paw', 'wave']); // browsers predict these themselves
 
 export const cleanName = (v) => (typeof v === 'string' ? v.replace(/[\p{C}<>]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 14).trim() : '');
 
@@ -29,7 +29,7 @@ export class Room {
     this.players = new Map();
     this.screens = new Set(); // big screens: they see everything and drive nothing
     this.host = 0;
-    this.opts = { track: 'desk', mode: 'race', laps: 3, fill: 6, level: 'normal', items: true, teams: false, names: ['', ''] };
+    this.opts = { track: 'desk', mode: 'race', laps: 3, fill: 6, level: 'normal', items: true, teams: false, alive: true, names: ['', ''] };
     this.circuit = 'desk'; // to come back to after an arena
     this.world = null;
     this.cup = null; // from its first race to its last
@@ -154,7 +154,7 @@ export class Room {
     if (LAPS.includes(next.laps)) o.laps = next.laps;
     if (FILL.includes(next.fill)) o.fill = next.fill;
     if (LEVELS.some((l) => l.id === next.level)) o.level = next.level;
-    for (const k of ['items', 'teams']) if (typeof next[k] === 'boolean') o[k] = next[k];
+    for (const k of ['items', 'teams', 'alive']) if (typeof next[k] === 'boolean') o[k] = next[k];
     if (Array.isArray(next.names) && next.names.length === 2) o.names = next.names.map(cleanName);
     // an arena belongs to one mode: the track follows the mode, or the mode the track
     const { arena } = TRACK_LIST.find((t) => t.id === o.track);
@@ -220,9 +220,9 @@ export class Room {
 
   /** The cars in the order of the start grid. */
   begin(roster) {
-    const { track, mode, laps, items, level } = this.opts;
+    const { track, mode, laps, items, alive, level } = this.opts;
     this.roster = roster;
-    this.world = createWorld({ trackId: this.cup?.next ?? track, mode: this.cup ? 'race' : mode, laps, items });
+    this.world = createWorld({ trackId: this.cup?.next ?? track, mode: this.cup ? 'race' : mode, laps, items, alive });
     this.stalls = new Stalls();
     this.brains.clear();
     const [lo, hi] = BOT_PACE[level];

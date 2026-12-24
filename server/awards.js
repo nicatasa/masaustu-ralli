@@ -1,4 +1,5 @@
 /** Counts what happens in a race and gives out a few funny titles at the end. The texts are in shared/catalog.js. */
+import { CAT } from '../shared/alive.js';
 import { ITEM, standings } from '../shared/sim.js';
 
 const MAX_TITLES = 4;
@@ -10,6 +11,7 @@ const HARD_HIT = 0.3;
 const COUNTED = [
   ['goals', 2],
   ['own', 1],
+  ['cat', 2],
   ['fall', 2],
   ['sniper', 2],
   ['dizzy', 3],
@@ -43,7 +45,8 @@ export class Tally {
       else if (e.e === 'bump') for (const id of [e.id, e.id2]) this.add(id, 'bump');
       else if (e.e === 'spin') {
         this.add(e.id, 'dizzy');
-        if (e.by !== e.id) this.add(e.by, 'sniper');
+        if (e.by === CAT) this.add(e.id, 'cat');
+        else if (e.by !== e.id) this.add(e.by, 'sniper');
       } else if (e.e === 'pass') {
         this.add(this.holder, 'bomb');
         this.holder = e.id;

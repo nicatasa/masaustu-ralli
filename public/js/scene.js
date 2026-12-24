@@ -1,11 +1,127 @@
 /** Things that move over the desk and are not cars. Every picture is made once per zoom level and then copied. */
+import { PAW, RING, pawAt } from '../../shared/alive.js';
+import { clamp } from '../../shared/shapes.js';
 import { makeRng } from '../../shared/tracks.js';
-import { disc, makeCanvas, trace } from './paint.js';
+import { K, disc, makeCanvas, rr, softCanvas, trace } from './paint.js';
 
 const FLAKES = 70;
 const CRUMPLES = 7; // pictures of the paper ball, one after the other they look like tumbling
 const BALL_R = 26;
+const ARM = 1150; // from the paw to where the arm fades out, far beside the desk
+const ARM_H = 150;
+const TOES = [[20, -28], [35, -10], [35, 10], [20, 28]];
 const mod = (v, n) => ((v % n) + n) % n;
+
+/** The outline of the arm of the cat, seen from above. The paw is at 0, 0 and points to the right. */
+function armPath(ctx) {
+  ctx.beginPath();
+  ctx.moveTo(-ARM, -58);
+  ctx.bezierCurveTo(-700, -50, -330, -44, -170, -35);
+  ctx.bezierCurveTo(-90, -31, -52, -30, -22, -40);
+  ctx.bezierCurveTo(-6, -46, 8, -45, 20, -42);
+  for (const [x, y] of TOES) ctx.arc(x, y, 14.5, -1.5 + y / 40, 1.5 + y / 40);
+  ctx.bezierCurveTo(8, 45, -6, 46, -22, 40);
+  ctx.bezierCurveTo(-52, 30, -90, 31, -170, 35);
+  ctx.bezierCurveTo(-330, 44, -700, 50, -ARM, 58);
+  ctx.closePath();
+}
+
+function paintArm(ctx) {
+  for (const [x, y] of TOES) {
+    trace(ctx, [[x + 11, y - 4 + y * 0.06], [x + 25, y + y * 0.14], [x + 11, y + 4 + y * 0.06]]);
+    ctx.fillStyle = '#e8e2d6';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(60,40,20,.5)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+  armPath(ctx);
+  ctx.fillStyle = '#f0a04a';
+  ctx.fill();
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = '#cf7629';
+  for (let x = -128; x > -ARM; x -= 74) {
+    // stripes from both sides that do not quite meet
+    for (const side of [-1, 1]) {
+      const [a, b] = [x + side * 9, 8 + ((x * -7) % 13)];
+      ctx.beginPath();
+      ctx.moveTo(a - 15, side * 62);
+      ctx.quadraticCurveTo(a - 16, side * 26, a + 9, side * b);
+      ctx.quadraticCurveTo(a + 6, side * 30, a + 15, side * 62);
+      ctx.fill();
+    }
+  }
+  // a white sock with a ragged edge
+  ctx.beginPath();
+  ctx.moveTo(80, -70);
+  for (let y = -70, k = 0; y <= 70; y += 10, k++) ctx.lineTo(k % 2 ? -66 : -84, y);
+  ctx.lineTo(80, 70);
+  ctx.fillStyle = '#fffaf1';
+  ctx.fill();
+  const round = ctx.createLinearGradient(0, -56, 0, 56); // darker towards both edges
+  round.addColorStop(0, 'rgba(70,30,20,.42)');
+  round.addColorStop(0.3, 'rgba(70,30,20,0)');
+  round.addColorStop(0.7, 'rgba(70,30,20,0)');
+  round.addColorStop(1, 'rgba(70,30,20,.42)');
+  ctx.fillStyle = round;
+  ctx.fillRect(-ARM, -70, ARM + 90, 140);
+  ctx.restore();
+  ctx.beginPath();
+  for (const y of [-19, 0, 19]) {
+    ctx.moveTo(48 - Math.abs(y) * 0.35, y);
+    ctx.lineTo(25 - Math.abs(y) * 0.2, y * 0.9);
+  }
+  ctx.strokeStyle = 'rgba(120,84,60,.6)';
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  ctx.stroke();
+  armPath(ctx);
+  ctx.strokeStyle = 'rgba(80,40,14,.55)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  const far = ctx.createLinearGradient(-ARM, 0, -ARM + 260, 0);
+  far.addColorStop(0, '#000');
+  far.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.fillStyle = far;
+  ctx.fillRect(-ARM, -75, 260, 150);
+}
+
+/**
+ * How the arm looks n ticks after it showed up: where the paw is, how high, and which way it points. It slides in, waits
+ * behind the place it has chosen, strikes, sweeps over the desk with the shoulder standing still, and is gone.
+ */
+function gesture(paw, n) {
+  const { warn, sweep, rest, back } = PAW;
+  const { x, y } = pawAt(paw, n);
+  const [cos, sin] = [Math.cos(paw.a), Math.sin(paw.a)];
+  const [bx, by] = [paw.x - cos * 900, paw.y - sin * 900];
+  const come = 1 - clamp(n / 26, 0, 1);
+  const leave = clamp((n - warn - sweep - rest) / back, 0, 1);
+  const lift = clamp((n - 56) / 10, 0, 1);
+  const fall = clamp((n - warn + 7) / 7, 0, 1);
+  const a = Math.atan2(y - by, x - bx) + (fall ? 0 : Math.sin(n * 0.33) * 0.012);
+  const d = -800 * (come * come + leave * leave) - 165 * (1 - fall * fall);
+  return { x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, a, z: (90 + 40 * lift) * (1 - fall * fall) + 80 * leave };
+}
+
+/** The screen of the phone during a call. */
+function paintCall(ctx, { hw, hh }) {
+  rr(ctx, -hw, -hh, hw * 2, hh * 2, 8, '#1a1d26');
+  rr(ctx, -hw + 4, -hh + 4, hw * 2 - 8, hh * 2 - 8, 6, '#2b82ff');
+  disc(ctx, -hw + 22, 0, 12, 'rgba(255,255,255,.95)');
+  disc(ctx, -hw + 22, -3, 4.6, '#2b5fb8');
+  ctx.beginPath();
+  ctx.arc(-hw + 22, 9, 7.5, Math.PI, 0);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '700 15px Onest, sans-serif';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('Müdir', -hw + 40, 1);
+  disc(ctx, hw - 18, -11, 9, '#e5352b');
+  disc(ctx, hw - 18, 12, 9, '#1fc46b');
+}
 
 /** A squeezed sheet of squared paper. */
 function crumple(ctx, rng) {
@@ -55,17 +171,25 @@ export class Extras {
     this.art = new Map();
   }
 
-  /** A square picture of `size` units, painted around its middle when it is needed for the first time. */
-  picture(key, size, paint) {
+  /** A picture of w x h units, painted around its middle (or around x) when it is needed for the first time. */
+  picture(key, w, paint, h = w, x = w / 2) {
     if (!this.art.has(key)) {
-      const c = makeCanvas(size * this.s, size * this.s);
+      const c = makeCanvas(w * this.s, h * this.s);
       const ctx = c.getContext('2d');
       ctx.scale(this.s, this.s);
-      ctx.translate(size / 2, size / 2);
+      ctx.translate(x, h / 2);
       paint(ctx);
       this.art.set(key, c);
     }
     return this.art.get(key);
+  }
+
+  /** Copies a picture so that its point (px, py) lies at x, y of the screen. */
+  stamp(ctx, img, x, y, a = 0, size = 1, px = img.width / 2, py = img.height / 2) {
+    ctx.setTransform(size, 0, 0, size, x, y);
+    ctx.rotate(a);
+    ctx.drawImage(img, -px, -py);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
   }
 
   glow(color, size) {
@@ -91,6 +215,78 @@ export class Extras {
     ctx.globalAlpha = 1;
   }
 
+  /** The shadow of the arm, and the warning: the place that the paw has chosen. */
+  pawShadow({ ctx, X, Y }, paw) {
+    const { s } = this;
+    if (!this.art.has('arm shadow'))
+      this.art.set('arm shadow', softCanvas((ARM + 120) * s, (ARM_H + 60) * s, (c) => {
+        c.scale(s, s);
+        c.translate(ARM + 20 - 4000, ARM_H / 2 + 30); // the arm itself stays outside, only its shadow is in the picture
+        Object.assign(c, { shadowColor: '#0c0a1e', shadowBlur: 26 * s, shadowOffsetX: 4000 * s });
+        armPath(c);
+        c.fill();
+      }));
+    const img = this.art.get('arm shadow');
+    const g = gesture(paw, paw.n);
+    ctx.globalAlpha = 0.34 * clamp(1.4 - g.z / 160, 0.4, 1);
+    this.stamp(ctx, img, X(g.x + 6 + g.z * 0.5), Y(g.y + 6 + g.z * 0.35), g.a, 1, (ARM + 20) * s, img.height / 2);
+    if (paw.n < PAW.warn) {
+      const near = clamp(paw.n / PAW.warn, 0, 1);
+      const spot = this.picture('paw spot', 150, (c) => {
+        const g2 = c.createRadialGradient(0, 0, 0, 0, 0, 75);
+        g2.addColorStop(0, 'rgba(12,8,30,1)');
+        g2.addColorStop(0.55, 'rgba(12,8,30,.85)');
+        g2.addColorStop(1, 'rgba(12,8,30,0)');
+        c.fillStyle = g2;
+        c.fillRect(-75, -75, 150, 150);
+      });
+      const [x, y] = [X(paw.x), Y(paw.y)];
+      ctx.globalAlpha = 0.2 + near * 0.55;
+      this.stamp(ctx, spot, x, y, 0, 0.3 + near * 0.7);
+      // a dark road hides the shadow: a ring around it, and a second one that closes in on it
+      for (const [r, color, alpha] of [[PAW.r + 4, '#ff5136', 1], [PAW.r + 4 + (1 - near) * 120, '#ffffff', near]]) {
+        ctx.globalAlpha = alpha;
+        ctx.beginPath();
+        ctx.arc(x, y, r * s, 0, 6.29);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 3.5 * s;
+        ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  paw({ ctx, X, Y }, paw) {
+    const { s } = this;
+    const img = this.picture('arm', ARM + 80, paintArm, ARM_H, ARM + 10);
+    const g = gesture(paw, paw.n);
+    this.stamp(ctx, img, X(g.x), Y(g.y) - g.z * K * s, g.a, 1 + g.z / 900, (ARM + 10) * s, img.height / 2);
+  }
+
+  /** A call: the phone lights up and jumps, and waves run over the desk. n: ticks since it began. */
+  call({ ctx, X, Y }, phone, n) {
+    const { s } = this;
+    const age = mod(n - RING.first, RING.every); // of the last shake
+    const strong = n < RING.first ? 0 : Math.max(0, 1 - age / 20);
+    const glow = this.glow('#5aa2ff', 330);
+    ctx.globalAlpha = 0.28 + strong * 0.4;
+    ctx.drawImage(glow, X(phone.x) - glow.width / 2, Y(phone.y) - glow.height / 2);
+    if (n >= RING.first)
+      for (const back of [0, 7]) {
+        const t = clamp((age - back) / 24, 0, 1);
+        if (t <= 0 || t >= 1) continue;
+        ctx.globalAlpha = (1 - t) * 0.75;
+        ctx.beginPath();
+        ctx.arc(X(phone.x), Y(phone.y), (50 + (RING.reach - 50) * t ** 0.7) * s, 0, 6.29);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = (2 + 6 * (1 - t)) * s;
+        ctx.stroke();
+      }
+    ctx.globalAlpha = 1;
+    const img = this.picture('call', phone.hw * 2, (c) => paintCall(c, phone), phone.hh * 2);
+    this.stamp(ctx, img, X(phone.x + Math.sin(n * 2.3) * 3.4 * strong), Y(phone.y - phone.h * K + Math.cos(n * 1.9) * 2 * strong), phone.a + Math.sin(n * 1.7) * 0.035 * strong);
+  }
+
   ball({ ctx, X, Y }, { x, y, roll }) {
     const shadow = this.picture('ball shadow', 96, (c) => {
       const g = c.createRadialGradient(0, 0, BALL_R * 0.4, 0, 0, BALL_R * 1.4);
@@ -110,10 +306,7 @@ export class Extras {
     const img = this.picture(`ball ${k}`, 60, (c) => crumple(c, makeRng(k * 97 + 3)));
     const [px, py] = [X(x), Y(y)];
     ctx.drawImage(shadow, px - shadow.width / 2 + 9 * this.s, py - shadow.height / 2 + 9 * this.s);
-    ctx.setTransform(1, 0, 0, 1, px, py);
-    ctx.rotate(roll / 60);
-    ctx.drawImage(img, -img.width / 2, -img.height / 2);
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    this.stamp(ctx, img, px, py, roll / 60);
     ctx.drawImage(light, px - light.width / 2, py - light.height / 2);
   }
 

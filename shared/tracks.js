@@ -1,4 +1,5 @@
 /** Track geometry. Pure data plus deterministic set-up: the server and every browser build the same track. */
+import { touch } from './shapes.js';
 
 export const SPACING = 24; // distance between two centreline samples
 const UPRIGHT = new Set(['note', 'paper', 'calc', 'book', 'laptop', 'keyboard', 'doodle', 'board', 'card']); // has text: keep it readable
@@ -237,6 +238,26 @@ function scatter(def, line, rng) {
   return out;
 }
 
+/** A phone right beside the road, as near to the middle of the lap as there is room for one. null: there is none. */
+function layPhone(def, line, objects) {
+  const n = line.length;
+  const { hw, hh } = PROPS.phone;
+  const solid = objects.filter((o) => !o.flat);
+  for (let k = 0; k < n * 0.7; k++) {
+    const s = line[(Math.round(n / 2) + (k % 2 ? -1 : 1) * Math.ceil(k / 2) + n) % n];
+    for (const side of [1, -1]) {
+      const off = side * (def.width / 2 + hh + 22);
+      const o = placeObject('phone', s.x - Math.sin(s.a) * off, s.y + Math.cos(s.a) * off, Math.atan(Math.tan(s.a))); // never upside down
+      const free = [-hh, 0, hh].every((d) => {
+        const [x, y] = [o.x + o.cos * d, o.y + o.sin * d];
+        return x > hw && y > hw && x < def.w - hw && y < def.h - hw && !solid.some((p) => touch(p, x, y, hh + 6));
+      });
+      if (free && !line.some((p) => touch(o, p.x, p.y, def.width / 2 + 8))) return o;
+    }
+  }
+  return null;
+}
+
 function roadMask(def, line) {
   const cols = Math.ceil(def.w / CELL);
   const rows = Math.ceil(def.h / CELL);
@@ -264,6 +285,8 @@ function build(def) {
   const objects = def.arena
     ? def.objects.map((o) => placeObject(...o))
     : [...def.blocks.map(([f, off, t]) => { const p = at(f, off); return placeObject(t, p.x, p.y, p.a + 0.4); }), ...scatter(def, line, rng)];
+  const phone = def.arena ? null : layPhone(def, line, objects); // the one that rings on a living table
+  if (phone) objects.push(phone);
   const lanes = [-0.3, 0, 0.3];
   const boxes = def.arena
     ? def.boxSpots.map(([x, y]) => ({ x, y }))
@@ -271,7 +294,7 @@ function build(def) {
   const zone = (p, hl, hw) => ({ ...p, hl, hw, cos: Math.cos(p.a), sin: Math.sin(p.a) });
   return {
     id: def.id, name: def.name, theme: def.theme ?? def.id, w: def.w, h: def.h, edge: def.edge, arena: !!def.arena, half: def.width / 2, grip: def.grip ?? 1, zoom: def.zoom ?? 1, goal: def.goal ?? null,
-    line, objects, boxes,
+    line, objects, boxes, phone,
     solids: objects.filter((o) => !o.flat),
     pads: (def.arena ? def.padSpots.map(([x, y, a]) => ({ x, y, a })) : def.pads.map(([f, o]) => at(f, o))).map((p) => zone(p, 44, 30)),
     ramps: def.ramps.map(([f, o]) => zone(at(f, o), 58, 52)),

@@ -1,4 +1,5 @@
 /** Ties everything together: screens, the socket and the frame loop. */
+import { CAT } from '../../shared/alive.js';
 import { MATCH } from '../../shared/ball.js';
 import { CARS, COLORS, PHRASES, festive, nth } from '../../shared/catalog.js';
 import { GAS, ITEM } from '../../shared/sim.js';
@@ -118,6 +119,7 @@ const net = new Net({
       if (tv) showScreen(m, home());
       else showRoom(m, me.id, `${home()}/#${m.code}`);
       if (!m.racing) backdrop(m.cup?.next ?? m.opts.track); // else the race itself follows at once
+      demo?.liven(m.opts.alive);
       if (!race) screen(tv ? 'tv' : 'lobby');
       arrange();
       if (m.cup && $('results').hidden) showCup(m.cup, me.id, m); // the page was loaded again
@@ -231,13 +233,11 @@ let golden = false;
 
 const nameOf = (id) => race.look.get(id)?.name ?? '';
 const carOf = (id) => race.world.cars.find((c) => c.id === id);
-const near = (id) => {
-  if (view.whole) return true;
-  if (remote()) return id === me.id;
-  const c = carOf(id);
+const close = (o) => {
   const t = race.target();
-  return c && t && Math.hypot(c.x - t.x, c.y - t.y) < 750;
+  return !!(o && t) && Math.hypot(o.x - t.x, o.y - t.y) < 750;
 };
+const near = (id) => view.whole || (remote() ? id === me.id : close(carOf(id)));
 
 /** A controller tells the hand what the eyes may miss on the big screen. */
 const buzz = (pattern) => remote() && navigator.vibrate?.(pattern);
@@ -267,8 +267,9 @@ function serverEvent(e) {
       } else if (near(e.id)) play({ [ITEM.coffee]: 'boost', [ITEM.band]: 'shoot', [ITEM.spill]: 'splash' }[e.i] ?? 'block');
       break;
     case 'spin':
-      if (near(e.id)) play('spin');
+      if (near(e.id)) play(e.by === CAT ? 'meow' : 'spin');
       view.burst(c.x, c.y, 10, { size: 0.8 });
+      if (mine && e.by === CAT) banner('Miyav!', 900);
       if (mine) view.shake = 1;
       else if (e.by === me.id) banner('Dəydi!', 900);
       break;
@@ -307,8 +308,19 @@ function serverEvent(e) {
   }
 }
 
+/** The paw comes down, or the phone shakes. */
+function tableMoves(e, session) {
+  const paw = e.e === 'paw';
+  if (paw) view.burst(e.x, e.y, 16, { speed: 240 });
+  if (session !== race || !(view.whole || close(e))) return;
+  if (remote()) return void buzz(paw ? 70 : [25, 35, 25]);
+  play(e.e);
+  if (paw) view.shake = Math.max(view.shake, 0.6);
+}
+
 /** Things our own simulation already knows, so they sound without delay. */
 function localEvent(e, session) {
+  if (e.e === 'paw' || e.e === 'wave') return tableMoves(e, session);
   const c = session.world.cars.find((o) => o.id === e.id);
   if (e.e === 'hit' || e.e === 'bump') view.burst(c.x, c.y, 4, { size: 0.5, life: 0.25 });
   if (e.e === 'fall') view.burst(c.x, c.y, 6, {});
@@ -407,7 +419,7 @@ function frame(now) {
     const { world } = session;
     const target = tv && race && !view.whole ? director.target(race, now / 1000) : session.target();
     if (tv && director.cut) view.cam.set = false;
-    if (!race || !remote()) view.draw(session.poses(), { boxes: world.items ? world.boxes : [], ents: world.ents, ghosts: race ? race.shadows() : [], ball: session.ball(), time: now / 1000 }, target, dt);
+    if (!race || !remote()) view.draw(session.poses(), { boxes: world.items ? world.boxes : [], ents: world.ents, ghosts: race ? race.shadows() : [], ball: session.ball(), alive: session.alive(), time: now / 1000 }, target, dt);
   }
   if (race) {
     countdown();
@@ -459,7 +471,12 @@ const toggleSound = () => {
   wakeAudio();
   applySound();
 };
-const toggleHelp = () => ($('helpBox').open ? $('helpBox').close() : $('helpBox').showModal());
+function toggleHelp() {
+  const box = $('helpBox');
+  if (box.open) return box.close();
+  box.showModal();
+  box.scrollTop = 0; // the button at the end has the focus, but reading begins at the top
+}
 
 function enter(message) {
   if (invited) return join(invited);

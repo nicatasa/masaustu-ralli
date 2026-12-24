@@ -1,4 +1,5 @@
 /** What is being played right now: a predicted online race, or bots behind the menu. */
+import { newAlive } from '../../shared/alive.js';
 import { BOT_PACE, botDrive, makeBrain } from '../../shared/bots.js';
 import { newBall, kickOff } from '../../shared/ball.js';
 import { CARS, COLORS, TEAMS } from '../../shared/catalog.js';
@@ -89,6 +90,13 @@ class Session {
     return ball && { ...this.place(ball, l), roll: l.roll };
   }
 
+  /** The cat and the phone as they should appear now, with the ticks since each of them began. */
+  alive() {
+    const { alive, tick } = this.world;
+    const now = tick - 1 + this.left / DT;
+    return alive && { paw: alive.paw && { ...alive.paw, n: now - alive.paw.at }, ring: alive.ring ? now - alive.ring : -1 };
+  }
+
   say(id, text) {
     const l = this.look.get(id);
     if (l) Object.assign(l, { say: text, sayFor: 2.6 });
@@ -98,7 +106,7 @@ class Session {
 /** Bots racing behind the menu; also a preview of the chosen track. */
 export class Demo extends Session {
   constructor(trackId, mode) {
-    const world = createWorld({ trackId, mode, laps: 999, items: true });
+    const world = createWorld({ trackId, mode, laps: 999, items: true, alive: true });
     const team = (i) => (world.ball ? 1 + (i % 2) : 0);
     const roster = Array.from({ length: 6 }, (_, i) => ({ id: i + 1, name: '', car: i % CARS.length, color: TEAMS[team(i) - 1]?.color ?? i, bot: true }));
     super(world, roster, 0);
@@ -107,6 +115,12 @@ export class Demo extends Session {
       return makeBrain();
     });
     world.time = -0.5;
+  }
+
+  /** The lobby shows what the host has chosen. */
+  liven(on) {
+    const { world } = this;
+    world.alive = on ? (world.alive ?? newAlive(world.rng)) : null;
   }
 
   step() {

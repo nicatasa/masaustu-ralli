@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Tally } from '../server/awards.js';
+import { CAT } from '../shared/alive.js';
 import { AWARDS } from '../shared/catalog.js';
 import { ITEM, addCar, createWorld } from '../shared/sim.js';
 
@@ -46,6 +47,14 @@ test('nobody collects everything, and there are at most four titles', () => {
   assert.ok(list.length <= 4);
   assert.equal(new Set(list.map((a) => a.id)).size, list.length);
   assert.ok(list.some((a) => a.k === 'sniper' && a.id === 2));
+});
+
+test('the cat has a favourite, and is no sniper itself', () => {
+  const { tally, times } = race();
+  times(2, { e: 'spin', id: 2, by: CAT });
+  times(1, { e: 'spin', id: 1, by: CAT });
+  assert.deepEqual(tally.awards(), [{ k: 'cat', id: 2, n: 2 }]);
+  assert.equal(AWARDS.cat.text({ n: 2 }), '2 pəncə');
 });
 
 test('a person wins the tie with a bot', () => {

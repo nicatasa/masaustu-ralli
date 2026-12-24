@@ -109,7 +109,7 @@ const segment = (id, options, key) => {
   }));
 };
 
-const EXTRAS = [['items', 'Silahlar'], ['teams', 'Komandalar']]; // what can be switched on and off
+const EXTRAS = [['items', 'Silahlar'], ['teams', 'Komanda'], ['alive', 'Canlı masa']]; // what can be switched on and off
 
 export function buildLobby({ onOpt, onSay, onTeam }) {
   setOpt = onOpt;
@@ -498,7 +498,7 @@ const ITEM_HELP = {
 };
 
 export function buildHelp() {
-  $('itemHelp').replaceChildren(...Object.entries(ITEM_HELP).map(([i, text]) => el('li', {}, itemCanvas(Number(i), 34), el('b', { textContent: ITEM_NAMES[i] }), text)));
+  $('itemHelp').replaceChildren(...Object.entries(ITEM_HELP).map(([i, text]) => el('li', {}, itemCanvas(Number(i), 34), el('span', {}, el('b', { textContent: ITEM_NAMES[i] }), ` ${text}`))));
 }
 
 let toastTimer = 0;

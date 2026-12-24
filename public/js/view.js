@@ -237,7 +237,7 @@ export class View {
 
   /**
    * poses: cars as they should appear now {id,x,y,z,a,vx,vy,name,model,color,me,say,...}
-   * scene: {boxes, ents, ghosts, ball, time}
+   * scene: {boxes, ents, ghosts, ball, alive, time}
    */
   draw(poses, scene, target, dt) {
     const { ctx, canvas, scale: s, baked } = this;
@@ -263,6 +263,11 @@ export class View {
       if (t <= 0 && seen(b.x, b.y)) ctx.drawImage(this.box, X(b.x) - this.box.width / 2, Y(b.y) - this.box.height / 2 - (4 + bob) * s);
     });
     for (const e of scene.ents) if (e.k === 'spill' && seen(e.x, e.y)) ctx.drawImage(this.spill, X(e.x) - this.spill.width / 2, Y(e.y) - this.spill.height / 2);
+    const { phone } = this.track;
+    const { paw, ring = -1 } = scene.alive ?? {};
+    const calling = ring >= 0 && seen(phone.x, phone.y, 300);
+    if (calling) this.extras.call(pen, phone, ring);
+    if (paw) this.extras.pawShadow(pen, paw);
 
     const ghosts = scene.ghosts.filter((g) => seen(g.x, g.y));
     this.cars.warm([...poses, ...scene.ghosts], WARM_MS);
@@ -301,11 +306,16 @@ export class View {
       ctx.drawImage(img, X(f.x) - size / 2, Y(f.y) - f.z * K * s - size / 2, size, size);
     }
     ctx.globalAlpha = 1;
+    if (paw) this.extras.paw(pen, paw);
     if (this.quality === 'high' && !calm.matches && snowsOn(this.track)) this.extras.snow(pen);
     this.drawGhostTags(ghosts, shown, X, Y);
     this.taken = [];
     shown.sort((a, b) => (this.whole ? a.id - b.id : a.me - b.me)); // our own name on top of the crowd
     for (const p of shown) this.drawLabels(p, X, Y);
+    if (calling) {
+      const t = this.bubble('Müdir zəng edir');
+      ctx.drawImage(t, Math.round(X(phone.x) - t.width / 2), Math.round(Y(phone.y) - 44 * s - t.height));
+    }
   }
 
   /** All ghosts start from the same place: a tag is left out while it would lie on another one. */

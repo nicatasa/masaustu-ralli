@@ -2,6 +2,7 @@
  * The game rules. The server runs this with authority; browsers run the same step to predict,
  * so steering feels instant and corrections stay invisible.
  */
+import { newAlive, packAlive, stepAlive, unpackAlive, wake } from './alive.js';
 import { frozen, kickOff, matchOver, newBall, stepBall } from './ball.js';
 import { CAR_R, clamp, touch } from './shapes.js';
 import { getTrack, onRoad, startSlot } from './tracks.js';
@@ -40,7 +41,7 @@ export const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 /** Same team: own weapons do nothing to them. */
 export const ally = (a, b) => a.team > 0 && a.team === b.team;
 
-export function createWorld({ trackId, mode = 'race', laps = 3, items = true, rng = Math.random, authority = true }) {
+export function createWorld({ trackId, mode = 'race', laps = 3, items = true, alive = false, rng = Math.random, authority = true }) {
   const track = getTrack(trackId);
   return {
     track, mode, laps, items, rng, authority,
@@ -48,6 +49,7 @@ export function createWorld({ trackId, mode = 'race', laps = 3, items = true, rn
     nextEnt: 1, events: [], over: false, idle: 0,
     knock: FIRST_KNOCK, bomb: { id: 0, fuse: 0, rest: 1, cool: 0 },
     ball: mode === 'ball' ? newBall(track) : null,
+    alive: alive ? newAlive(rng) : null, // the cat and the phone
   };
 }
 
@@ -487,10 +489,12 @@ export function stepWorld(world, dt = DT) {
     if (world.authority) progress(world, c, dt);
   }
   bumpCars(world);
+  if (world.alive) stepAlive(world, hurt);
   if (world.ball) stepBall(world, dt);
   stepEnts(world, dt);
   if (!world.authority || !live || world.over) return;
   if (world.items) pickups(world, dt);
+  if (world.alive) wake(world, standings, dt);
   RULES[world.mode](world, dt);
   // nobody has to watch bots finish: close soon after the last person is done
   const people = world.cars.filter((c) => !c.bot);
@@ -516,6 +520,7 @@ export const packWorld = (w) => ({
   e: w.ents.map((e) => [e.id, e.k === 'spill' ? 0 : 1, e.own, r2(e.x), r2(e.y), r2(e.vx), r2(e.vy), r2(e.age)]),
   b: w.boxes.reduce((s, t) => s + (t > 0 ? '0' : '1'), ''),
   ...(w.ball && { ba: [...BALL.map((k) => r2(w.ball[k])), ...w.ball.score] }),
+  ...(w.alive && { al: packAlive(w.alive) }),
 });
 
 export function unpackWorld(w, s) {
@@ -531,6 +536,7 @@ export function unpackWorld(w, s) {
   }
   w.ents = s.e.map(([id, k, own, x, y, vx, vy, age]) => ({ id, k: k ? 'band' : 'spill', own, x, y, vx, vy, age }));
   for (let i = 0; i < s.b.length; i++) w.boxes[i] = s.b[i] === '1' ? 0 : 1;
+  w.alive = s.al ? unpackAlive(s.al) : null;
   if (!w.ball) return;
   BALL.forEach((k, i) => (w.ball[k] = s.ba[i]));
   w.ball.score = s.ba.slice(BALL.length);
