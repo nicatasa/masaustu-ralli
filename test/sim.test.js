@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BOT_PACE, botDrive, makeBrain } from '../shared/bots.js';
-import { DT, GAS, ITEM, USE, addCar, createWorld, packWorld, standings, stepWorld, timeLeft, touch, unpackWorld } from '../shared/sim.js';
+import { BRAKE, DT, GAS, ITEM, USE, addCar, createWorld, packWorld, standings, stepWorld, timeLeft, touch, unpackWorld } from '../shared/sim.js';
 import { TRACK_LIST, getTrack, makeRng, onRoad } from '../shared/tracks.js';
 
 const circuits = TRACK_LIST.filter((t) => !t.arena).map((t) => t.id);
@@ -98,6 +98,28 @@ test('after the winner a browser can count down the seconds until the race is cl
   assert.ok(Math.abs(left() - 25) < 0.1, `${left()}`);
   while (!server.over) stepWorld(server);
   assert.ok(Math.abs(left()) < 0.1, `closed with ${left()} s left`);
+});
+
+test('ice: stopping takes longer and the car slides further out of a bend', () => {
+  const [ice, dry] = ['ny', 'desk'].map((trackId) => {
+    const w = createWorld({ trackId, items: false });
+    const c = addCar(w, 1, 0, 1);
+    w.time = 1;
+    const s = w.track.line[4];
+    const from = { x: s.x, y: s.y, a: s.a, vx: Math.cos(s.a) * 450, vy: Math.sin(s.a) * 450 };
+    const go = (keys, steer, until) => {
+      Object.assign(c, from, { st: 0, keys, steer, fall: 0 });
+      let side = 0;
+      for (let i = 0; i < 300 && !until(i); i++) {
+        stepWorld(w);
+        side = Math.max(side, Math.abs(-c.vx * Math.sin(c.a) + c.vy * Math.cos(c.a)));
+      }
+      return { way: Math.hypot(c.x - from.x, c.y - from.y), side };
+    };
+    return { stop: go(BRAKE, 0, () => Math.hypot(c.vx, c.vy) < 60).way, slide: go(GAS, 1, (i) => i > 20).side };
+  });
+  assert.ok(ice.stop > dry.stop * 1.25, `stops after ${ice.stop.toFixed(0)} on ice, ${dry.stop.toFixed(0)} on wood`);
+  assert.ok(ice.slide > dry.slide * 1.3, `slides ${ice.slide.toFixed(0)} on ice, ${dry.slide.toFixed(0)} on wood`);
 });
 
 test('nobody moves before the countdown ends', () => {

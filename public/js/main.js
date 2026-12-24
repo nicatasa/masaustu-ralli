@@ -1,5 +1,5 @@
 /** Ties everything together: screens, the socket and the frame loop. */
-import { CARS, COLORS, PHRASES } from '../../shared/catalog.js';
+import { CARS, COLORS, PHRASES, festive, nth } from '../../shared/catalog.js';
 import { GAS, ITEM } from '../../shared/sim.js';
 import { TRACK_LIST, getTrack } from '../../shared/tracks.js';
 import { engineSound, play, setVolume, wakeAudio } from './audio.js';
@@ -25,6 +25,7 @@ const pick = (k, list) => {
   return list[i] ? i : Math.floor(Math.random() * list.length);
 };
 
+const HOME = festive() ? 'ny' : 'desk'; // the table behind the front page
 const me = { id: 0, name: load('name', ''), car: pick('car', CARS), color: pick('color', COLORS) };
 let room = null;
 let race = null;
@@ -151,7 +152,7 @@ function leaveRoom() {
   history.replaceState(null, '', location.pathname);
   $('results').hidden = true;
   if (demo) view.setTrack(demo.world.track);
-  else backdrop('desk');
+  else backdrop(HOME);
   screen('home');
 }
 
@@ -193,7 +194,7 @@ function serverEvent(e) {
       if (!mine || e.n >= laps || e.n <= lapShown) break;
       lapShown = e.n;
       play('lap');
-      banner(e.n === laps - 1 ? 'Son dövrə!' : `${e.n + 1}-ci dövrə`, 1300);
+      banner(e.n === laps - 1 ? 'Son dövrə!' : `${nth(e.n + 1)} dövrə`, 1300);
       break;
     }
     case 'fin':
@@ -436,5 +437,5 @@ $('name').value = me.name;
 markColor(me.color);
 applyQuality();
 applySound();
-backdrop('desk');
+backdrop(HOME);
 requestAnimationFrame(frame);

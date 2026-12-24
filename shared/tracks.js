@@ -1,7 +1,7 @@
 /** Track geometry. Pure data plus deterministic set-up: the server and every browser build the same track. */
 
 export const SPACING = 24; // distance between two centreline samples
-const UPRIGHT = new Set(['note', 'paper', 'calc', 'book', 'laptop', 'keyboard', 'doodle', 'board']); // has text: keep it readable
+const UPRIGHT = new Set(['note', 'paper', 'calc', 'book', 'laptop', 'keyboard', 'doodle', 'board', 'card']); // has text: keep it readable
 const CELL = 8; // road mask resolution
 
 /**
@@ -39,6 +39,12 @@ export const PROPS = {
   duster: { hw: 58, hh: 25, h: 30 },
   pizza: { r: 150, h: 10 },
   sauce: { r: 34, h: 26 },
+  fir: { r: 68, h: 190 },
+  gift: { hw: 54, hh: 42, h: 44 },
+  tangerine: { r: 24, h: 34 },
+  bauble: { r: 23, h: 36 },
+  cone: { r: 20, h: 26 },
+  candle: { r: 21, h: 58 },
   note: { hw: 38, hh: 38, h: 0, flat: true },
   paper: { hw: 92, hh: 126, h: 0, flat: true },
   clip: { hw: 20, hh: 7, h: 0, flat: true },
@@ -47,6 +53,9 @@ export const PROPS = {
   cable: { hw: 120, hh: 40, h: 0, flat: true },
   doodle: { hw: 90, hh: 70, h: 0, flat: true },
   ring: { r: 48, h: 0, flat: true },
+  cane: { hw: 62, hh: 26, h: 0, flat: true },
+  snowflake: { r: 42, h: 0, flat: true },
+  card: { hw: 86, hh: 58, h: 0, flat: true },
 };
 
 const DEFS = [
@@ -101,6 +110,20 @@ const DEFS = [
     slicks: [],
     blocks: [[0.36, 50, 'magnet'], [0.75, -50, 'magnet']],
     scatter: { doodle: 9, duster: 3, marker: 9, note: 16, magnet: 18 },
+  },
+  {
+    id: 'ny',
+    name: 'Yeni il masası',
+    note: 'Yol buzdur: tormoz uzanır, maşın sürüşür. Döngəyə erkən girin.',
+    w: 3400, h: 2200, width: 176, edge: 'fall', seed: 2027, grip: 0.5,
+    // a fir tree, tip at the top
+    pts: [[2285, 2010], [1895, 2010], [1505, 2010], [1115, 2010], [730, 2010], [340, 2010], [260, 1980], [220, 1900], [220, 1850], [240, 1770], [310, 1725], [595, 1665], [875, 1605], [945, 1555], [955, 1465], [890, 1405], [835, 1385], [775, 1325], [780, 1240], [845, 1185], [1045, 1130], [1250, 1070], [1320, 1015], [1325, 925], [1265, 860], [1130, 800], [1075, 745], [1065, 665], [1105, 600], [1345, 400], [1590, 200], [1700, 160], [1810, 200], [2055, 400], [2295, 600], [2335, 665], [2325, 745], [2270, 800], [2135, 860], [2075, 925], [2080, 1015], [2150, 1070], [2355, 1130], [2555, 1185], [2620, 1240], [2625, 1325], [2565, 1385], [2510, 1405], [2445, 1465], [2455, 1555], [2525, 1605], [2805, 1665], [3090, 1725], [3160, 1770], [3180, 1850], [3180, 1900], [3140, 1980], [3060, 2010], [2670, 2010]],
+    pads: [[0.03, 0], [0.45, 0], [0.86, 0]],
+    ramps: [[0.1, 0]],
+    boxes: [0.06, 0.255, 0.43, 0.6, 0.8],
+    slicks: [],
+    blocks: [[0.24, -58, 'tangerine'], [0.575, 58, 'tangerine']],
+    scatter: { fir: 3, plate: 2, gift: 8, candle: 4, card: 2, armudu: 4, bauble: 12, tangerine: 14, cone: 8, baklava: 5, cane: 7, snowflake: 12 },
   },
   {
     id: 'pizza',
@@ -232,7 +255,7 @@ function build(def) {
     : def.boxes.flatMap((f) => lanes.map((l) => { const p = at(f, l * def.width); return { x: p.x, y: p.y }; }));
   const zone = (p, hl, hw) => ({ ...p, hl, hw, cos: Math.cos(p.a), sin: Math.sin(p.a) });
   return {
-    id: def.id, name: def.name, w: def.w, h: def.h, edge: def.edge, arena: !!def.arena, half: def.width / 2,
+    id: def.id, name: def.name, theme: def.theme ?? def.id, w: def.w, h: def.h, edge: def.edge, arena: !!def.arena, half: def.width / 2, grip: def.grip ?? 1,
     line, objects, boxes,
     solids: objects.filter((o) => !o.flat),
     pads: (def.arena ? def.padSpots.map(([x, y, a]) => ({ x, y, a })) : def.pads.map(([f, o]) => at(f, o))).map((p) => zone(p, 44, 30)),

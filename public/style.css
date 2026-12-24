@@ -89,7 +89,7 @@ input::placeholder { color: #7b86a3; font-weight: 500; }
 .seg { display: flex; background: var(--mist); border-radius: 9px; padding: 4px; }
 .seg button { flex: 1; background: none; border-radius: 7px; padding: 9px 8px; font-weight: 700; white-space: nowrap; }
 .seg button[aria-pressed=true] { background: var(--blue); color: #fff; }
-.tracks { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.tracks { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
 .tracks button { background: var(--mist); border-radius: 10px; padding: 6px 4px 8px; font-size: 13px; line-height: 1.2; font-weight: 700; border: 3px solid transparent; }
 .tracks canvas { width: 100%; display: block; }
 .tracks button[aria-pressed=true] { border-color: var(--blue); background: #fff; }

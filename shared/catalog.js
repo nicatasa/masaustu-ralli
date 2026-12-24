@@ -1,4 +1,14 @@
 /** Choices shown in the menus and checked by the server. */
+
+/** 3-cü, 6-cı, 20-ci: the ending follows the last spoken word of the number. */
+export function nth(n) {
+  const ends = n % 10 ? ['', 'ci', 'ci', 'cü', 'cü', 'ci', 'cı', 'ci', 'ci', 'cu'][n % 10] : n % 100 ? ['', 'cu', 'ci', 'cu', 'cı', 'ci', 'cı', 'ci', 'ci', 'cı'][(n % 100) / 10] : n ? 'cü' : 'cı';
+  return `${n}-${ends}`;
+}
+
+/** The New Year table stands behind the menu from the middle of December to the middle of January. */
+export const festive = (date = new Date()) => (date.getMonth() === 11 && date.getDate() >= 15) || (date.getMonth() === 0 && date.getDate() <= 15);
+
 export const CARS = [
   { id: 'yeddi', name: 'Yeddi' },
   { id: 'badimcan', name: 'Badımcan taksi' },

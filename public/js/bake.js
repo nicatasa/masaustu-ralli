@@ -7,13 +7,17 @@ export const MARGIN = 110; // floor visible around the desk
 const TILE = 512;
 const TALL = 14; // props higher than this can hide a car behind them
 
+/** side: the front of the table top, or the wall around it. mark: arrows on the road. lights: a garland beside the road. */
 const THEMES = {
-  desk: { floor: '#27303f', road: '#3c414d', edge: '#f4f4ef', dash: '#ffc21f', curb: ['#e5352b', '#f4f4ef'], ground: wood },
-  tea: { floor: '#4a2f22', road: '#4a4f63', edge: '#ffffff', dash: '#ffffff', curb: ['#e5352b', '#ffffff'], ground: cloth },
-  server: { floor: '#0b0f17', road: '#252d42', edge: '#27d3e6', dash: '#5b6b8f', curb: ['#ff7a1a', '#252d42'], ground: raised },
-  board: { floor: '#7d8694', road: '#d3deec', edge: '#1f5fd0', dash: '#d8342b', curb: null, ground: white },
-  pizza: { floor: '#3b4256', ground: carton },
+  desk: { floor: '#27303f', side: '#7a4d28', road: '#3c414d', edge: '#f4f4ef', dash: '#ffc21f', curb: ['#e5352b', '#f4f4ef'], ground: wood },
+  tea: { floor: '#4a2f22', side: '#dcd6c8', road: '#4a4f63', edge: '#ffffff', dash: '#ffffff', curb: ['#e5352b', '#ffffff'], ground: cloth },
+  server: { floor: '#0b0f17', side: '#ff7a1a', road: '#252d42', edge: '#27d3e6', dash: '#5b6b8f', curb: ['#ff7a1a', '#252d42'], ground: raised },
+  board: { floor: '#7d8694', side: '#aab4c2', road: '#d3deec', edge: '#1f5fd0', dash: '#d8342b', curb: null, mark: 'rgba(31,95,208,.35)', ground: white },
+  ny: { floor: '#141b30', side: '#a3262a', road: '#c9e3f1', edge: '#ffffff', dash: '#7fb2cf', curb: ['#e5352b', '#ffffff'], mark: 'rgba(31,95,160,.3)', ground: feast, snow: true, lights: ['#ffcf3f', '#ff5a4e', '#5ab4ff', '#58e08a'] },
+  pizza: { floor: '#3b4256', side: '#a97838', ground: carton },
 };
+
+export const snowsOn = (t) => !!THEMES[t.theme].snow;
 
 function wood(ctx, t, rng) {
   ctx.fillStyle = '#b07a48';
@@ -84,6 +88,31 @@ function white(ctx, t, rng) {
   }
 }
 
+/** A green cloth with gold stars woven into it. */
+function feast(ctx, t) {
+  ctx.fillStyle = '#1c5a48';
+  ctx.fillRect(0, 0, t.w, t.h);
+  ctx.fillStyle = 'rgba(255,255,255,.022)';
+  for (let y = 0; y < t.h; y += 12) ctx.fillRect(0, y, t.w, 5);
+  ctx.fillStyle = 'rgba(0,20,10,.05)';
+  for (let x = 0; x < t.w; x += 12) ctx.fillRect(x, 0, 5, t.h);
+  ctx.beginPath();
+  for (let r = 0, y = 130; y < t.h; y += 118, r++)
+    for (let x = r % 2 ? 100 : 190; x < t.w; x += 180) {
+      const s = (x + r) % 3 ? 9 : 15;
+      ctx.moveTo(x, y - s);
+      for (const [dx, dy] of [[0.24, -0.24], [1, 0], [0.24, 0.24], [0, 1], [-0.24, 0.24], [-1, 0], [-0.24, -0.24]]) ctx.lineTo(x + dx * s, y + dy * s);
+      ctx.closePath();
+    }
+  ctx.fillStyle = 'rgba(232,190,92,.42)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(232,190,92,.75)';
+  ctx.lineWidth = 7;
+  ctx.strokeRect(40, 40, t.w - 80, t.h - 80);
+  ctx.lineWidth = 2.5;
+  ctx.strokeRect(54, 54, t.w - 108, t.h - 108);
+}
+
 function carton(ctx, t) {
   ctx.fillStyle = '#d9ae76';
   ctx.fillRect(0, 0, t.w, t.h);
@@ -116,12 +145,87 @@ function roadPath(ctx, line, near) {
   }
 }
 
+const beside = (s, off) => ({ x: s.x - Math.sin(s.a) * off, y: s.y + Math.cos(s.a) * off });
+
+const garlands = new WeakMap();
+/** Bulbs of the garland on the outer side of the road. The wire and the glass are painted once, only the glow changes. */
+export function lightsOf(t) {
+  if (garlands.has(t)) return garlands.get(t);
+  const { lights } = THEMES[t.theme];
+  const out = [];
+  t.line.forEach((s, i) => {
+    if (!lights || i % 3) return;
+    const p = beside(s, -t.half - 32);
+    const last = out.at(-1);
+    if (last && Math.hypot(last.x - p.x, last.y - p.y) < 44) return;
+    if (p.x < 16 || p.y < 16 || p.x > t.w - 16 || p.y > t.h - 16 || t.line.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < t.half + 14)) return;
+    if (t.solids.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < reach(o) + 14)) return;
+    out.push({ ...p, c: lights[out.length % lights.length] });
+  });
+  garlands.set(t, out);
+  return out;
+}
+
+function garland(ctx, t) {
+  const bulbs = lightsOf(t);
+  ctx.beginPath();
+  bulbs.forEach((b, i) => {
+    const n = bulbs[(i + 1) % bulbs.length];
+    if (Math.hypot(n.x - b.x, n.y - b.y) > 130) return;
+    ctx.moveTo(b.x, b.y);
+    ctx.quadraticCurveTo((b.x + n.x) / 2 + 7, (b.y + n.y) / 2 + 13, n.x, n.y);
+  });
+  ctx.strokeStyle = '#0c2c22';
+  ctx.lineWidth = 3.5;
+  ctx.stroke();
+  for (const b of bulbs) {
+    disc(ctx, b.x + 2, b.y + 3, 8, 'rgba(0,20,10,.35)');
+    disc(ctx, b.x, b.y, 7.5, b.c);
+    disc(ctx, b.x - 2, b.y - 2.5, 2.4, 'rgba(255,255,255,.85)');
+  }
+}
+
+/** Heaps of snow swept to both sides of the road. Each heap has its own dice, so every tile paints the same ones. */
+function snowBanks(ctx, t, stretch) {
+  for (const [color, dx, dy] of [['rgba(8,40,40,.3)', 5, 7], ['#cfe0ea', 0, 2], ['#ffffff', -1, -2]])
+    t.line.forEach((s, i) => {
+      if (!stretch(s)) return;
+      const rng = makeRng(i * 71 + 5);
+      for (const side of [-1, 1]) {
+        const p = beside(s, side * (t.half + 3 + rng() * 9));
+        disc(ctx, p.x + dx, p.y + dy, 9 + rng() * 10, color);
+      }
+    });
+}
+
+/** Traces of skates and thin cracks. */
+function scratches(ctx, t, stretch) {
+  t.line.forEach((s, i) => {
+    if (i % 2 || !stretch(s)) return;
+    const rng = makeRng(i * 37 + 11);
+    for (let k = 0; k < 2; k++) {
+      const p = beside(s, (rng() - 0.5) * t.half * 1.7);
+      const a = s.a + (rng() - 0.5) * 0.9;
+      const len = 14 + rng() * 40;
+      const bend = (rng() - 0.5) * 26;
+      ctx.beginPath();
+      ctx.moveTo(p.x - Math.cos(a) * len, p.y - Math.sin(a) * len);
+      ctx.quadraticCurveTo(p.x - Math.sin(a) * bend, p.y + Math.cos(a) * bend, p.x + Math.cos(a) * len, p.y + Math.sin(a) * len);
+      ctx.strokeStyle = rng() < 0.6 ? 'rgba(255,255,255,.75)' : 'rgba(60,120,160,.22)';
+      ctx.lineWidth = 1.5 + rng() * 2;
+      ctx.stroke();
+    }
+  });
+}
+
 function road(ctx, t, th, near) {
   const w = t.half * 2;
   const stretch = (p) => near(p, t.half + 80);
   if (!t.line.some(stretch)) return;
   ctx.lineJoin = 'round';
+  if (th.lights) garland(ctx, t);
   shadowed(ctx, 4, () => { roadPath(ctx, t.line, stretch); ctx.strokeStyle = th.road; ctx.lineWidth = w + 14; ctx.stroke(); });
+  if (th.snow) snowBanks(ctx, t, stretch);
   if (th.curb) {
     // red and white kerbs on the inside of real bends only
     for (let i = 0; i < t.line.length; i++) {
@@ -149,6 +253,7 @@ function road(ctx, t, th, near) {
   ctx.strokeStyle = th.road;
   ctx.lineWidth = w - 9;
   ctx.stroke();
+  if (th.snow) scratches(ctx, t, stretch);
   ctx.setLineDash([34, 40]);
   ctx.beginPath(); // the whole loop, or the dashes of two tiles would not meet
   t.line.forEach((p) => ctx.lineTo(p.x, p.y));
@@ -169,7 +274,7 @@ function at(ctx, p, draw) {
   ctx.restore();
 }
 
-function marks(ctx, t, rng) {
+function marks(ctx, t, th, rng) {
   if (!t.arena) {
     at(ctx, t.line[0], () => {
       const n = Math.floor((t.half * 2 - 8) / 14);
@@ -178,7 +283,7 @@ function marks(ctx, t, rng) {
     const n = t.line.length;
     for (const f of [0.03, 0.2, 0.4, 0.6, 0.8])
       at(ctx, t.line[Math.round(f * n)], () => {
-        ctx.fillStyle = t.id === 'board' ? 'rgba(31,95,208,.35)' : 'rgba(255,255,255,.3)';
+        ctx.fillStyle = th.mark ?? 'rgba(255,255,255,.3)';
         ctx.beginPath();
         for (const [x, y] of [[38, 0], [8, -26], [8, -9], [-34, -9], [-34, 9], [8, 9], [8, 26]]) ctx.lineTo(x, y);
         ctx.fill();
@@ -195,8 +300,7 @@ function marks(ctx, t, rng) {
   for (const s of t.slicks)
     at(ctx, { x: s.x, y: s.y }, () => {
       blob(ctx, s.r, rng);
-      const milk = t.id === 'pizza';
-      ctx.fillStyle = milk ? 'rgba(210,120,20,.5)' : 'rgba(150,215,240,.55)';
+      ctx.fillStyle = t.theme === 'pizza' ? 'rgba(210,120,20,.5)' : 'rgba(150,215,240,.55)';
       ctx.fill();
       ctx.strokeStyle = 'rgba(255,255,255,.6)';
       ctx.lineWidth = 3;
@@ -235,10 +339,9 @@ function ramp(ctx, r) {
   }
 }
 
-function border(ctx, t) {
+function border(ctx, t, th) {
   if (t.edge === 'wall') {
-    const c = { server: '#ff7a1a', board: '#aab4c2', pizza: '#a97838' }[t.id];
-    ctx.strokeStyle = c;
+    ctx.strokeStyle = th.side;
     ctx.lineWidth = 16;
     ctx.strokeRect(0, 0, t.w, t.h);
     ctx.strokeStyle = 'rgba(255,255,255,.35)';
@@ -246,7 +349,7 @@ function border(ctx, t) {
     ctx.strokeRect(-4, -4, t.w + 8, t.h + 8);
   } else {
     // the front side of the table top: a clear "you will fall here"
-    ctx.fillStyle = t.id === 'desk' ? '#7a4d28' : '#dcd6c8';
+    ctx.fillStyle = th.side;
     ctx.fillRect(0, t.h, t.w, 26);
     ctx.fillStyle = 'rgba(0,0,0,.25)';
     ctx.fillRect(0, t.h + 20, t.w, 6);
@@ -294,7 +397,7 @@ export function bakeTrack(t, scale, old = null) {
   const tiles = [];
   for (let y = 0; y < h; y += TILE)
     for (let x = 0; x < w; x += TILE) tiles.push({ x, y, w: Math.min(TILE, w - x), h: Math.min(TILE, h - y), img: null });
-  return { track: t, scale, w, h, floor: THEMES[t.id].floor, tiles, left: tiles.length, from, copy: !!from, covers: t.solids.filter((o) => o.h > TALL).map((o) => cutout(o, scale)) };
+  return { track: t, scale, w, h, floor: THEMES[t.theme].floor, tiles, left: tiles.length, from, copy: !!from, covers: t.solids.filter((o) => o.h > TALL).map((o) => cutout(o, scale)) };
 }
 
 /** Paint missing tiles for `ms` milliseconds, at least one, beginning with the nearest to (x, y) of the picture. */
@@ -331,7 +434,7 @@ export function drawTiles(ctx, baked, scale, left, top, width, height) {
 
 /** Everything is painted for every tile again, except what surely stays outside of it. */
 function paintTile(ctx, { track: t, scale }, tile) {
-  const th = THEMES[t.id];
+  const th = THEMES[t.theme];
   const rng = makeRng(99);
   const [x0, x1] = [tile.x, tile.x + tile.w].map((x) => x / scale - MARGIN);
   const [y0, y1] = [tile.y, tile.y + tile.h].map((y) => y / scale - MARGIN);
@@ -362,9 +465,9 @@ function paintTile(ctx, { track: t, scale }, tile) {
   const props = t.objects.filter((o) => near(o, reach(o) + o.h + 80)); // with room for the shadow
   props.filter((o) => o.flat).forEach(paintProp);
   if (!t.arena) road(ctx, t, th, near);
-  marks(ctx, t, rng);
+  marks(ctx, t, th, rng);
   ctx.restore();
-  border(ctx, t);
+  border(ctx, t, th);
   props.filter((o) => !o.flat).sort((a, b) => a.y - b.y).forEach(paintProp);
 }
 

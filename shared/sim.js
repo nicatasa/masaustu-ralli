@@ -91,6 +91,7 @@ function drive(world, c, dt) {
   if (ground) {
     const road = onRoad(track, c.x, c.y);
     const slick = track.slicks.some((s) => (s.x - c.x) ** 2 + (s.y - c.y) ** 2 < s.r * s.r);
+    const hold = road ? track.grip : 1; // an icy road holds less than the table cloth beside it
     let max = (road ? MAX_ROAD : MAX_DESK) * c.pace;
     if (world.bomb.id === c.id) max *= 1.07;
     if (c.slow > 0) max *= 0.55;
@@ -99,7 +100,7 @@ function drive(world, c, dt) {
     if (gas || c.boost > 0) vf += (vf > max ? 900 : c.boost > 0 ? 1500 : 640) * (1 - vf / max) * dt;
     else if (!brake) vf -= vf * 0.9 * dt;
     if (vf > max && !road && c.boost <= 0) vf -= (vf - max) * 3 * dt;
-    if (brake) vf = vf > 0 ? vf - 950 * dt : Math.max(-REVERSE, vf - 420 * dt);
+    if (brake) vf = vf > 0 ? vf - 950 * (0.4 + 0.6 * hold) * dt : Math.max(-REVERSE, vf - 420 * dt);
 
     const wantDrift = live && c.keys & DRIFT && vf > 200;
     if (!c.drift && wantDrift && Math.abs(steer) > 0.3) c.drift = Math.sign(steer);
@@ -112,10 +113,10 @@ function drive(world, c, dt) {
     }
     const agility = Math.min(1, Math.abs(vf) / 150) * (1 - 0.22 * Math.min(1, Math.abs(vf) / MAX_ROAD));
     let turn = c.st * 3.5 * agility * Math.sign(vf || 1);
-    let grip = slick ? 1.1 : road ? 9 : 5.5;
+    let grip = slick ? 1.1 : road ? 9 * hold : 5.5;
     if (c.drift) {
       turn = (c.drift * 1.7 + c.st * 2.1) * agility;
-      grip = slick ? 1 : 3.4;
+      grip = slick ? 1 : 3.4 * (0.5 + 0.5 * hold);
       c.charge = Math.min(2, c.charge + dt * (c.st * c.drift > 0.2 ? 1.1 : 0.6));
     }
     if (c.spin <= 0) c.a += turn * dt;

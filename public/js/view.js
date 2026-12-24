@@ -1,9 +1,10 @@
 /** The camera and everything that moves. One canvas, no per-frame allocation of pictures. */
 import { ITEM } from '../../shared/sim.js';
-import { MARGIN, bakeTrack, drawTiles, paintTiles } from './bake.js';
+import { MARGIN, bakeTrack, drawTiles, lightsOf, paintTiles, snowsOn } from './bake.js';
 import { CarSprites } from './cars.js';
 import { bombCanvas, boxCanvas, itemCanvas } from './icons.js';
 import { K, makeCanvas } from './paint.js';
+import { Extras } from './scene.js';
 
 const VIEW_AREA = 1320 * 742; // world units visible on every screen, whatever its shape
 const MAX_PIXELS = { high: 1920 * 1080, low: 1120 * 630 };
@@ -61,6 +62,7 @@ export class View {
     if (scale === this.scale) return;
     this.scale = scale;
     this.cars = new CarSprites(scale);
+    this.extras = new Extras(scale);
     this.box = boxCanvas(scale);
     this.bomb = bombCanvas(scale);
     this.spill = itemCanvas(ITEM.spill, 62 * scale);
@@ -206,6 +208,8 @@ export class View {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (this.painting) paintTiles(baked, ox + canvas.width / 2, oy + canvas.height / 2, PAINT_MS);
     this.drawGround(ox, oy);
+    const pen = { ctx, X, Y, seen, time: scene.time, w: canvas.width, h: canvas.height, ox, oy };
+    if (this.quality === 'high') this.extras.lights(pen, lightsOf(this.track));
     this.drawSkids(X, Y, seen);
 
     const bob = Math.sin(scene.time * 4) * 3;
@@ -234,6 +238,7 @@ export class View {
       ctx.drawImage(img, X(f.x) - size / 2, Y(f.y) - f.z * K * s - size / 2, size, size);
     }
     ctx.globalAlpha = 1;
+    if (this.quality === 'high' && !calm.matches && snowsOn(this.track)) this.extras.snow(pen);
     for (const p of shown.sort((a, b) => a.me - b.me)) this.drawLabels(p, X, Y); // our own name on top of the crowd
   }
 

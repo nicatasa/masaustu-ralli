@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bakeTrack, paintTiles } from '../public/js/bake.js';
+import { bakeTrack, lightsOf, paintTiles } from '../public/js/bake.js';
 import { TRACK_LIST, getTrack } from '../shared/tracks.js';
 
 /** Canvases that swallow every call: this is about the order of the work, not about the picture. */
@@ -32,6 +32,18 @@ test('a smaller size is copied from the finished picture instead of being painte
     strokes = 0;
     finish(bakeTrack(getTrack('desk'), scale, old));
     assert.ok(strokes > 0, `${scale} was copied`);
+  }
+});
+
+test('the garland hangs beside the road, never on it, and stays on the desk', () => {
+  assert.equal(lightsOf(getTrack('desk')).length, 0);
+  const t = getTrack('ny');
+  const bulbs = lightsOf(t);
+  assert.ok(bulbs.length > 60, `only ${bulbs.length} bulbs`);
+  assert.equal(lightsOf(t), bulbs, 'made once');
+  for (const b of bulbs) {
+    assert.ok(b.x > 8 && b.y > 8 && b.x < t.w - 8 && b.y < t.h - 8);
+    assert.ok(t.line.every((s) => Math.hypot(s.x - b.x, s.y - b.y) > t.half + 12), `a bulb on the road at ${b.x | 0},${b.y | 0}`);
   }
 });
 
