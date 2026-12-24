@@ -3,9 +3,9 @@ import { ReadStream, readFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { after, before, test } from 'node:test';
 import { WebSocket } from 'ws';
-import { cleanName } from '../server/hub.js';
 import { resolveFile, startServer } from '../server/index.js';
 import { Records } from '../server/records.js';
+import { cleanName } from '../server/room.js';
 import { addCar, createWorld, unpackWorld } from '../shared/sim.js';
 
 let app;

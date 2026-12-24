@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Records } from '../server/records.js';
 import { Room } from '../server/room.js';
+import { POINTS } from '../shared/catalog.js';
+import { ITEM, USE, addCar, createWorld, stepWorld } from '../shared/sim.js';
 import { person, playRoom } from './player.js';
 
 function lobby(names, opts = {}) {
@@ -57,6 +59,99 @@ test('somebody leaves in the middle of a match: a bot drives on for the team, po
   assert.equal(rows.length, 3);
   const goals = (p) => rows.find((r) => r.id === p.id).goals;
   assert.deepEqual([a.score, b.score], [8 + goals(a), 3 + goals(b)]);
+});
+
+/** Ends the race; the cars come in in the order of the roster ids. */
+function finish(room, ids) {
+  ids.forEach((id, i) => (room.world.cars.find((c) => c.id === id).fin = 40 + i));
+  room.finish();
+}
+
+test('department against department: a race counts the points of all cars of a team, the room adds them up', () => {
+  const { room, people: [a, b, c] } = lobby(['A', 'B', 'C'], { mode: 'race', fill: 0, teams: true, names: ['Satış', ''] });
+  room.start();
+  assert.deepEqual(room.roster.map((r) => r.team).sort(), [1, 1, 2]);
+  finish(room, [a.id, b.id, c.id]);
+  const { score, rows } = a.got('results');
+  assert.deepEqual(score, [POINTS[0] + POINTS[2], POINTS[1]]);
+  assert.deepEqual(rows.map((r) => r.pts), POINTS.slice(0, 3));
+  room.start();
+  finish(room, [b.id, a.id, c.id]);
+  assert.deepEqual(a.got('room').teams, [{ name: 'Satış', score: 30 }, { name: 'Göylər', score: 18 }]);
+  room.setOpts({ teams: false });
+  assert.equal(a.got('room').teams, null);
+  room.start();
+  assert.ok(room.roster.every((r) => !r.team));
+});
+
+test('names of the departments are cleaned like all names, nonsense changes nothing', () => {
+  const { room } = lobby(['A'], { names: ['  <b>Mühasibatlıq və audit', 'İT'] });
+  assert.deepEqual(room.opts.names, ['bMühasibatlıq', 'İT']);
+  for (const names of [null, 'x', ['a'], ['a', 'b', 'c'], { 0: 'a', 1: 'b' }]) room.setOpts({ names });
+  assert.deepEqual(room.opts.names, ['bMühasibatlıq', 'İT']);
+  room.setOpts({ names: [5, {}], teams: 'yes' });
+  assert.deepEqual([room.opts.names, room.opts.teams], [['', ''], false]);
+});
+
+test('on the start grid the teams alternate', () => {
+  const { room } = lobby(['A', 'B', 'C', 'D'], { mode: 'race', fill: 8, teams: true });
+  for (let i = 0; i < 10; i++) {
+    room.world = null;
+    room.start();
+    const teams = room.roster.map((r) => r.team);
+    assert.ok(teams.every((t, k) => !k || t !== teams[k - 1]), teams.join(''));
+  }
+});
+
+test('a cup between departments: every race adds to the score, bots change sides when the teams get uneven', () => {
+  const { room, people: [a, b, c, d] } = lobby(['A', 'B', 'C', 'D'], { mode: 'cup', fill: 6, teams: true });
+  assert.deepEqual([a, b, c, d].map((p) => p.team), [1, 2, 1, 2]);
+  room.start();
+  finish(room, room.roster.map((r) => r.id));
+  const first = a.got('results');
+  assert.deepEqual(first.cup.score, first.score);
+  room.remove(b);
+  room.remove(d); // now both people are on one side
+  const bots = room.roster.filter((r) => r.bot).map((r) => r.id);
+  room.start();
+  assert.deepEqual(sizes(room), [3, 3]);
+  assert.ok(bots.every((id) => room.roster.some((r) => r.id === id)), 'the old bots stay, new ones take the empty places');
+  assert.ok(room.roster.every((r) => r.color === (r.team === 1 ? 0 : 2)));
+  finish(room, room.roster.map((r) => r.id));
+  const second = a.got('results');
+  assert.deepEqual(second.cup.score, [0, 1].map((i) => first.score[i] + second.score[i]));
+});
+
+test('a bomb cannot be passed to a team mate, and the round ends when one team is gone', () => {
+  const world = createWorld({ trackId: 'pizza', mode: 'bomb', items: false });
+  for (const [id, team] of [[1, 1], [2, 1], [3, 2]]) addCar(world, id, id - 1, 3, 1, team);
+  const [holder, mate, rival] = world.cars;
+  const meet = (other) => {
+    world.time = 1;
+    world.bomb = { id: 1, fuse: 9, rest: 0, cool: 0 };
+    Object.assign(holder, { x: 600, y: 600, vx: 0, vy: 0 });
+    for (const c of [mate, rival]) Object.assign(c, { x: 1500, y: c.id * 200, vx: 0, vy: 0 });
+    Object.assign(other, { x: 630, y: 600 });
+    stepWorld(world);
+    return world.bomb.id;
+  };
+  assert.equal(meet(mate), 1);
+  assert.equal(meet(rival), 3);
+  assert.equal(world.over, false);
+  rival.out = 5;
+  stepWorld(world);
+  assert.equal(world.over, true);
+});
+
+test('a deadline does not slow down the own team, on a circuit too', () => {
+  const world = createWorld({ trackId: 'desk' });
+  for (const [id, team] of [[1, 1], [2, 1], [3, 2]]) addCar(world, id, id - 1, 3, 1, team);
+  const [me, mate, rival] = world.cars;
+  world.time = 1;
+  Object.assign(me, { item: ITEM.deadline, keys: USE, total: 5 });
+  mate.total = rival.total = 50;
+  stepWorld(world);
+  assert.deepEqual([mate.slow > 0, rival.slow > 0], [false, true]);
 });
 
 test('every arena belongs to one mode, circuits to all the others; the last choice wins', () => {

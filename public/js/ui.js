@@ -1,6 +1,6 @@
 /** Menus, lobby, HUD and results. Text from other people only ever goes through textContent. */
 import { MATCH } from '../../shared/ball.js';
-import { AWARDS, CARS, COLORS, FILL, LAPS, LEVELS, MODES, PHRASES, TEAMS, nth } from '../../shared/catalog.js';
+import { AWARDS, CARS, COLORS, FILL, LAPS, LEVELS, MODES, PHRASES, TEAMS, nth, teamPoints } from '../../shared/catalog.js';
 import { ITEM, timeLeft } from '../../shared/sim.js';
 import { TRACK_LIST, getTrack } from '../../shared/tracks.js';
 import { drawOutline } from './bake.js';
@@ -108,6 +108,8 @@ const segment = (id, options, key) => {
   }));
 };
 
+const EXTRAS = [['items', 'Silahlar'], ['teams', 'Komandalar']]; // what can be switched on and off
+
 export function buildLobby({ onOpt, onSay, onTeam }) {
   setOpt = onOpt;
   setTeam = onTeam;
@@ -115,7 +117,17 @@ export function buildLobby({ onOpt, onSay, onTeam }) {
   segment('laps', LAPS.map((n) => [n, String(n)]), 'laps');
   segment('fill', FILL.map((n) => [n, n ? String(n) : 'Botsuz']), 'fill');
   segment('levels', LEVELS.map((l) => [l.id, l.name]), 'level');
-  segment('items', [[true, 'Var'], [false, 'Yox']], 'items');
+  $('extras').replaceChildren(...EXTRAS.map(([key, text]) => {
+    const b = el('button', { type: 'button', textContent: text, onclick: () => setOpt({ [key]: b.getAttribute('aria-pressed') !== 'true' }) });
+    b.dataset.key = key;
+    return b;
+  }));
+  const sides = [$('team1'), $('team2')];
+  sides.forEach((input, i) => {
+    input.placeholder = TEAMS[i].name;
+    input.style.borderColor = COLORS[TEAMS[i].color];
+    input.onchange = () => setOpt({ names: sides.map((s) => s.value) });
+  });
   $('tracks').replaceChildren(...TRACK_LIST.map((t) => {
     const c = makeCanvas(200, 130);
     drawOutline(c.getContext('2d'), getTrack(t.id), 200, 130, '#1a2340', null, 9);
@@ -136,23 +148,33 @@ export function showRoom(room, meId, link) {
   $('link').value = link;
   const row = (p) => {
     const notes = [p.id === meId && 'siz', p.id === room.host && 'otaq sahibi', !p.on && 'əlaqə kəsilib'].filter(Boolean).join(', ');
-    const li = el('li', { className: p.on ? '' : 'off' }, carThumb(p.car, room.teamed ? TEAMS[p.team - 1].color : p.color), el('span', {}, p.name, notes ? el('small', { textContent: ` ${notes}` }) : null), el('em', { textContent: String(p.score), title: 'Bu otaqda yığılan xal' }));
+    const li = el('li', { className: p.on ? '' : 'off' }, carThumb(p.car, room.teams ? TEAMS[p.team - 1].color : p.color), el('span', {}, p.name, notes ? el('small', { textContent: ` ${notes}` }) : null), el('em', { textContent: String(p.score), title: 'Bu otaqda yığılan xal' }));
     li.dataset.id = p.id;
     return li;
   };
   const players = [...room.players].sort((a, b) => b.score - a.score);
-  $('players').replaceChildren(...(room.teamed ? TEAMS.flatMap((t, i) => {
+  $('players').replaceChildren(...(room.teams ? room.teams.flatMap((t, i) => {
     const members = players.filter((p) => p.team === i + 1);
     const here = members.some((p) => p.id === meId);
-    const head = el('li', { className: 'team' }, el('b', { textContent: t.name }), here ? null : el('button', { type: 'button', className: 'plain', textContent: 'Bura keç', onclick: () => setTeam(i + 1) }));
-    head.style.background = COLORS[t.color];
+    const head = el('li', { className: 'team' }, el('b', { textContent: t.name }), here ? null : el('button', { type: 'button', className: 'plain', textContent: 'Bura keç', onclick: () => setTeam(i + 1) }), el('em', { textContent: String(t.score), title: 'Komandanın bu otaqda yığdığı xal' }));
+    head.style.background = COLORS[TEAMS[i].color];
     return [head, ...members.map(row)];
   }) : players.map(row)));
-  for (const [id, value] of [['modes', opts.mode], ['laps', opts.laps], ['fill', opts.fill], ['levels', opts.level], ['items', opts.items], ['tracks', opts.track]])
+  for (const [id, value] of [['modes', opts.mode], ['laps', opts.laps], ['fill', opts.fill], ['levels', opts.level], ['tracks', opts.track]])
     for (const b of $(id).children) {
       b.setAttribute('aria-pressed', b.dataset.value === String(value));
       b.disabled = !host;
     }
+  for (const b of $('extras').children) {
+    b.setAttribute('aria-pressed', opts[b.dataset.key]);
+    b.disabled = !host;
+    b.hidden = b.dataset.key === 'teams' && !!mode.teams;
+  }
+  $('namesGroup').hidden = !room.teams || !host;
+  opts.names.forEach((name, i) => {
+    const input = $(`team${i + 1}`);
+    if (input !== document.activeElement) input.value = name; // somebody may be typing
+  });
   // only what can be chosen in this mode: its arena, or the circuits
   for (const b of $('tracks').children) b.hidden = TRACK_LIST.find((t) => t.id === b.dataset.value).arena !== arena;
   $('modeNote').textContent = mode.note;
@@ -193,8 +215,17 @@ export function banner(text, ms = 1500) {
   bannerTimer = setTimeout(() => b.classList.remove('show'), ms);
 }
 
+/** Two halves in the colours of the teams. */
+const sidesOf = (node) => [...node.querySelectorAll('b')].map((b, i) => {
+  b.style.background = COLORS[TEAMS[i].color];
+  return b;
+});
+
 export function resetHud(race) {
   shownItem = -1;
+  $('sums').hidden = !race.me?.team && !race.world.cars[0]?.team;
+  if (race.world.ball) $('sums').hidden = true; // the board says it all
+  sidesOf($('sums'));
   $('board').hidden = !race.world.ball;
   document.body.dataset.mode = race.world.mode;
   for (const id of ['place', 'placeOf', 'lap', 'clock', 'watching']) set(id, '');
@@ -239,6 +270,10 @@ function showPlaces(race) {
   set('placeOf', me && !solo ? (mode === 'bomb' && !me.out ? 'qalıb' : `/${list.length}`) : '');
   const n = world.track.line.length;
   const lead = race.me && !race.me.out ? race.me : list[0];
+  if (!$('sums').hidden) teamPoints(list).forEach((p, i) => {
+    const b = $('sums').children[i];
+    if (b.textContent !== String(p)) b.textContent = p;
+  });
   if (mode === 'race') {
     set('lap', `${cup ? `Kubok ${cup.n}/${cup.of}, d` : 'D'}övrə ${Math.min(world.laps, Math.max(1, Math.floor(lead.total / n) + 1))}/${world.laps}`);
     // the winner is in: whoever still drives has to know that the race is about to close
@@ -347,6 +382,7 @@ export function showDay({ track, car, time, helped, run, best, record, table }, 
   $('awards').replaceChildren();
   resultButtons('Yenidən sür', 'Ana səhifə');
   $('podium').hidden = true;
+  showVersus();
   $('results').hidden = false;
 }
 
@@ -362,10 +398,17 @@ const recordMark = (r) => (r?.record === 1 ? [' ', el('mark', { textContent: `Re
 const resultRow = (r, place, mine, info, sum) =>
   el('li', { className: mine ? 'me' : '' }, el('b', { textContent: place }), carThumb(r.car, r.color), el('span', { textContent: r.name }), el('small', {}, ...info), el('em', { textContent: sum }));
 
-/** Between two races of a cup, and after the last one. msg: the results of the race, missing after a reload. */
-export function showCup(cup, meId, msg = {}) {
-  const [best] = cup.table;
-  $('resultTitle').textContent = cup.next ? `Kubok: ${cup.n}/${cup.of}` : best.id === meId ? 'Kubok sizindir!' : `Kubokun qalibi: ${best.name}`;
+function cupTitle({ table: [best], score }, meId, teams, rows) {
+  if (!score) return best.id === meId ? 'Kubok sizindir!' : `Kubokun qalibi: ${best.name}`;
+  const won = winner(score);
+  if (!won) return 'Kubok heç-heçə bitdi!';
+  return rows.find((r) => r.id === meId)?.team === won ? 'Kubok komandanızındır!' : `Kubokun qalibi: ${teams[won - 1].name}`;
+}
+
+/** Between two races of a cup, and after the last one. msg: the results of the race, or the state of the room after a reload. */
+export function showCup(cup, meId, { teams, ...msg }) {
+  $('resultTitle').textContent = cup.next ? `Kubok: ${cup.n}/${cup.of}` : cupTitle(cup, meId, teams, msg.rows);
+  showVersus(teams, cup.score);
   $('resultNote').textContent = '';
   $('resultRows').replaceChildren(...cup.table.map((r, i) => resultRow(r, String(i + 1), r.id === meId, [r.pts ? `+${r.pts}` : '', ...recordMark(msg.rows?.find((x) => x.id === r.id))], String(r.total))));
   $('podium').hidden = !!cup.next;
@@ -386,26 +429,41 @@ export function showPause({ cup, host }, meId, since) {
   set('resultNote', `Bu yarışı ${won.name} uddu. Növbəti trek: ${trackName(cup.next)}, ${Math.max(0, Math.ceil(cup.wait - since))} san sonra.`);
 }
 
-function resultTitle({ rows, score }, meId) {
+/** Which team won: 1, 2 or 0 for a draw. */
+export const winner = ([a, b]) => (a === b ? 0 : a > b ? 1 : 2);
+
+function resultTitle({ rows, teams, score }, meId) {
   const mine = rows.find((r) => r.id === meId);
   if (!score) return mine === rows[0] ? 'Qalib sizsiniz!' : `Qalib: ${rows[0].name}`;
-  const [a, b] = score;
-  if (a === b) return `Heç-heçə: ${a} : ${b}`;
-  const won = a > b ? 1 : 2;
-  return `${mine?.team === won ? 'Komandanız' : TEAMS[won - 1].name} uddu: ${a} : ${b}`;
+  const won = winner(score);
+  if (!won) return 'Heç-heçə!';
+  return mine?.team === won ? 'Komandanız uddu!' : `Qalib: ${teams[won - 1].name}`;
+}
+
+/** Both teams side by side. Nothing to show without teams. */
+function showVersus(teams, score) {
+  $('versus').hidden = !score;
+  if (!score) return;
+  const cell = (tag, i, text) => {
+    const n = el(tag, { textContent: text });
+    n.style.background = COLORS[TEAMS[i].color];
+    return n;
+  };
+  $('versus').replaceChildren(cell('span', 0, teams[0].name), cell('b', 0, score[0]), cell('b', 1, score[1]), cell('span', 1, teams[1].name));
 }
 
 export function showResults(msg, meId) {
   $('resultNote').textContent = '';
   resultButtons('Otağa qayıt', '');
   $('podium').hidden = true;
+  showVersus(msg.teams, msg.score);
   $('resultTitle').textContent = resultTitle(msg, meId);
   $('resultRows').replaceChildren(...msg.rows.map((r, i) => {
     let info = '';
     if (msg.mode === 'race') info = r.time ? formatTime(r.time) : 'bitirmədi';
     else if (r.goals) info = `${r.goals} qol`;
     else if (r.out) info = `${Math.round(r.out)} san dözdü`;
-    return resultRow(r, msg.score ? '' : String(i + 1), r.id === meId, [info, ...recordMark(r)], r.pts ? `+${r.pts}` : '');
+    return resultRow(r, msg.mode === 'ball' ? '' : String(i + 1), r.id === meId, [info, ...recordMark(r)], r.pts ? `+${r.pts}` : '');
   }));
   showAwards(msg);
   $('results').hidden = false;

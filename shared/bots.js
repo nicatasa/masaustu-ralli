@@ -1,7 +1,7 @@
 /** Computer drivers. They only produce inputs, so they obey the same rules as people. */
 import { frozen } from './ball.js';
 import { CAR_R, clamp, touch } from './shapes.js';
-import { BRAKE, DRIFT, GAS, ITEM, USE, wrapAngle } from './sim.js';
+import { BRAKE, DRIFT, GAS, ITEM, USE, ally, wrapAngle } from './sim.js';
 
 export const BOT_NAMES = ['Printer', 'Excel', 'Kofe aparatı', 'Kondisioner', 'VPN', 'Stajor', 'Mühasib', 'Lift', 'Wi-Fi', 'Şredder', 'Toplantı', 'Backup'];
 export const BOT_PACE = { easy: [0.8, 0.88], normal: [0.89, 0.97], hard: [0.97, 1.02] };
@@ -65,7 +65,7 @@ function race(world, c, brain, dt) {
 
 function arena(world, c, brain) {
   const { track, bomb } = world;
-  const rivals = world.cars.filter((o) => o !== c && !o.out);
+  const rivals = world.cars.filter((o) => o !== c && !o.out && !ally(o, c));
   const near = (list) => list.reduce((m, o) => (!m || Math.hypot(o.x - c.x, o.y - c.y) < Math.hypot(m.x - c.x, m.y - c.y) ? o : m), null);
   let tx = track.w / 2 + Math.cos(world.time * 0.35 + c.id) * 620;
   let ty = track.h / 2 + Math.sin(world.time * 0.35 + c.id) * 400;

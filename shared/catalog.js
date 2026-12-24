@@ -60,3 +60,9 @@ export const LEVELS = [
 ];
 export const MAX_PLAYERS = 12;
 export const POINTS = [10, 8, 6, 5, 4, 3, 2, 1];
+
+/** Points of both teams if the race ended in this order. */
+export const teamPoints = (order) => order.reduce((sum, c, i) => {
+  sum[c.team - 1] += POINTS[i] ?? 0;
+  return sum;
+}, [0, 0]);

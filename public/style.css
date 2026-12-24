@@ -85,7 +85,9 @@ input::placeholder { color: #7b86a3; font-weight: 500; }
 #players small { color: var(--muted); font-weight: 500; }
 #players em { font: 400 16px var(--toy); }
 #players .off { opacity: .45; }
-#players .team { justify-content: space-between; color: #fff; padding: 4px 6px 4px 12px; margin-top: 6px; min-height: 40px; border: 0; border-radius: 9px; font-size: 15px; text-shadow: 0 1px 2px rgba(0, 0, 0, .35); }
+#players .team { gap: 10px; color: #fff; padding: 4px 6px 4px 12px; margin-top: 6px; min-height: 40px; border: 0; border-radius: 9px; font-size: 15px; text-shadow: 0 1px 2px rgba(0, 0, 0, .35); }
+.team b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#players .team em { color: #fff; }
 .team .plain { padding: 5px 12px; color: var(--ink); font-size: 14px; text-shadow: none; }
 .invite { display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; }
 .invite span { grid-column: 1 / -1; font-weight: 700; font-size: 14px; }
@@ -98,12 +100,19 @@ input::placeholder { color: #7b86a3; font-weight: 500; }
 .seg { display: flex; background: var(--mist); border-radius: 9px; padding: 4px; }
 .seg button { flex: 1; background: none; border-radius: 7px; padding: 9px 8px; font-weight: 700; white-space: nowrap; }
 .seg button[aria-pressed=true] { background: var(--blue); color: #fff; }
+.toggles { display: flex; gap: 6px; }
+.toggles button { flex: 1; background: var(--mist); border-radius: 9px; padding: 13px 6px; font-weight: 700; font-size: 15px; white-space: nowrap; }
+.toggles button[aria-pressed=true] { background: var(--blue); color: #fff; }
+.toggles button[aria-pressed=true]::before { content: '✓ '; }
+.pairs .wide { grid-column: 1 / -1; }
+.sides { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sides input { width: 100%; min-width: 0; padding: 9px 12px; font-weight: 700; border: 2px solid; border-left-width: 12px; border-radius: 9px; }
 .tracks { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
 .tracks button { background: var(--mist); border-radius: 10px; padding: 6px 4px 8px; font-size: 13px; line-height: 1.2; font-weight: 700; border: 3px solid transparent; }
 .tracks canvas { width: 100%; display: block; }
 .tracks button[aria-pressed=true] { border-color: var(--blue); background: #fff; }
 .guest .setup button:not(.big) { cursor: default; }
-.guest .seg button[aria-pressed=false], .guest .tracks button[aria-pressed=false] { opacity: .5; }
+.guest .seg button[aria-pressed=false], .guest .toggles button[aria-pressed=false], .guest .tracks button[aria-pressed=false] { opacity: .5; }
 .hint { color: var(--muted); font-size: 14px; margin-top: 6px; min-height: 20px; }
 .center { text-align: center; margin: 0; }
 .pairs { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 18px; }
@@ -117,6 +126,8 @@ input::placeholder { color: #7b86a3; font-weight: 500; }
 #lap { overflow: hidden; text-overflow: ellipsis; } /* a long name in bomb mode */
 #clock { flex: none; }
 .chip:empty { display: none; }
+.top .sums { display: flex; flex: none; padding: 0; overflow: hidden; }
+.sums b { display: grid; place-items: center; min-width: 38px; padding: 0 9px; }
 .chip.hot { background: var(--red); }
 .board { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); display: flex; align-items: stretch; border-radius: 12px; overflow: hidden; background: var(--ink); box-shadow: 0 4px 0 rgba(15, 20, 45, .45); font-variant-numeric: tabular-nums; }
 .board b { min-width: 62px; padding: 6px 16px; text-align: center; font: 400 34px/1.1 var(--toy); background: #e5352b; }
@@ -146,6 +157,11 @@ body[data-mode=ball] #map { display: none; }
 .results .sheet { width: min(560px, 100%); max-height: 100%; overflow: auto; }
 .results h2 { font-size: 26px; overflow-wrap: anywhere; }
 .results .big { position: sticky; bottom: 0; }
+.versus { display: grid; grid-template-columns: 1fr auto auto 1fr; margin-top: 12px; border-radius: 10px; overflow: hidden; color: #fff; font-weight: 700; text-shadow: 0 1px 2px rgba(0, 0, 0, .35); }
+.versus > * { padding: 8px 12px; display: grid; align-items: center; }
+.versus span { overflow-wrap: anywhere; }
+.versus span:last-child { text-align: right; }
+.versus b { font: 400 28px/1 var(--toy); min-width: 54px; text-align: center; }
 #podium { display: block; width: 100%; margin-top: 12px; border-radius: 12px; background: linear-gradient(#eef3fd, #dfe8f9); }
 #resultRows { margin: 14px 0 18px; }
 #resultRows li { display: grid; grid-template-columns: 34px 62px minmax(0, 1fr) auto 52px; align-items: center; gap: 0 10px; border-bottom: 2px solid var(--mist); font-weight: 700; }

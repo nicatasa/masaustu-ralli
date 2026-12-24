@@ -38,7 +38,7 @@ const BOMB_REST = 2;
 export const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** Same team: own weapons do nothing to them. */
-const ally = (a, b) => a.team > 0 && a.team === b.team;
+export const ally = (a, b) => a.team > 0 && a.team === b.team;
 
 export function createWorld({ trackId, mode = 'race', laps = 3, items = true, rng = Math.random, authority = true }) {
   const track = getTrack(trackId);
@@ -226,7 +226,7 @@ function bumpCars(world) {
         b.vy -= k * ny;
         if (rel < -130) emit(world, { e: 'bump', id: a.id, id2: b.id, p: Math.min(1, -rel / 500) });
       }
-      if (world.authority && bomb.id && bomb.cool <= 0 && (bomb.id === a.id || bomb.id === b.id)) {
+      if (world.authority && bomb.id && bomb.cool <= 0 && (bomb.id === a.id || bomb.id === b.id) && !ally(a, b)) {
         bomb.id = bomb.id === a.id ? b.id : a.id;
         bomb.cool = 0.8;
         emit(world, { e: 'pass', id: bomb.id });
@@ -431,7 +431,7 @@ const RULES = {
     const { bomb } = world;
     const alive = world.cars.filter((c) => !c.out);
     bomb.cool = Math.max(0, bomb.cool - dt);
-    if (alive.length <= 1) {
+    if (alive.length <= 1 || alive.every((c) => ally(c, alive[0]))) {
       bomb.id = 0;
       world.over = true;
     } else if (!bomb.id) {

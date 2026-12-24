@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { CARS, COLORS, MAX_PLAYERS, PHRASES } from '../shared/catalog.js';
-import { Room, randomCar } from './room.js';
+import { Room, cleanName, randomCar } from './room.js';
 import { Solo } from './solo.js';
 import { LATE_MS } from './stalls.js';
 
@@ -17,7 +17,6 @@ const DEAD_BACKLOG = 1024 * 1024; // the other side stopped reading
 const MAX_PER_ADDRESS = 40; // open sockets plus seats kept for people who dropped; a whole office may share one address
 
 const int = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : null);
-export const cleanName = (v) => (typeof v === 'string' ? v.replace(/[\p{C}<>]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 14).trim() : '');
 
 export class Hub {
   constructor(office, urls = []) {

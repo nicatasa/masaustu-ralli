@@ -8,7 +8,7 @@ import { initInput, readInput, releaseAll } from './input.js';
 import { Meter } from './meter.js';
 import { Net } from './net.js';
 import { Demo, Race } from './session.js';
-import { $, banner, buildColors, buildHelp, buildLobby, drawGarage, drawMap, lobbySay, markColor, resetHud, showCup, showDay, showNews, showPause, showResults, showRoom, showRooms, showTargets, toast, updateHud } from './ui.js';
+import { $, banner, buildColors, buildHelp, buildLobby, drawGarage, drawMap, lobbySay, markColor, resetHud, showCup, showDay, showNews, showPause, showResults, showRoom, showRooms, showTargets, toast, updateHud, winner } from './ui.js';
 import { View } from './view.js';
 
 const load = (k, d) => {
@@ -96,7 +96,7 @@ const net = new Net({
       showRoom(m, me.id, inviteLink());
       if (!m.racing) backdrop(m.cup?.next ?? m.opts.track); // else the race itself follows at once
       if (!race) screen('lobby');
-      if (m.cup && $('results').hidden) showCup(m.cup, me.id); // the page was loaded again
+      if (m.cup && $('results').hidden) showCup(m.cup, me.id, m); // the page was loaded again
       if (m.cup) showPause(room, me.id, 0);
       if (stopped) {
         $('results').hidden = true;
@@ -151,8 +151,7 @@ const net = new Net({
       if (m.cup) showCup(m.cup, me.id, m);
       else showResults(m, me.id);
       if (m.cup && !m.cup.next) return; // the podium has its own sounds
-      const [a, b] = m.score ?? [];
-      if (m.score ? a !== b && m.rows.find((r) => r.id === me.id)?.team === (a > b ? 1 : 2) : m.rows[0]?.id === me.id) play('win');
+      if (m.score ? m.rows.find((r) => r.id === me.id)?.team === winner(m.score) : m.rows[0]?.id === me.id) play('win');
     },
     err(m) {
       toast(m.m);

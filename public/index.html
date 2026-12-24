@@ -66,7 +66,8 @@
       <div class="group" id="lapsGroup"><h3>Dövrə</h3><div class="seg" id="laps"></div></div>
       <div class="group"><h3>Ən azı neçə maşın</h3><div class="seg" id="fill"></div></div>
       <div class="group"><h3>Botlar</h3><div class="seg" id="levels"></div></div>
-      <div class="group"><h3>Silahlar</h3><div class="seg" id="items"></div></div>
+      <div class="group"><h3>Əlavələr</h3><div class="toggles" id="extras"></div></div>
+      <div class="group wide" id="namesGroup"><h3>Şöbələr</h3><div class="sides"><input id="team1" maxlength="14" autocomplete="off" aria-label="Birinci şöbənin adı"><input id="team2" maxlength="14" autocomplete="off" aria-label="İkinci şöbənin adı"></div></div>
     </div>
     <button class="big" id="start">Yarışı başlat</button>
     <p class="hint center" id="waiting"></p>
@@ -75,7 +76,7 @@
 
 <div id="hud" class="hud" hidden>
   <div class="place"><b id="place"></b><span id="placeOf"></span></div>
-  <div class="top"><div class="chip" id="lap"></div><div class="chip" id="clock"></div></div>
+  <div class="top"><div class="chip" id="lap"></div><div class="chip" id="clock"></div><div class="chip sums" id="sums" hidden><b></b><b></b></div></div>
   <div id="board" class="board" hidden><b id="score1"></b><span id="matchClock"></span><b id="score2"></b></div>
   <ol id="order" class="order"></ol>
   <div id="slot" class="slot"><i></i><span id="slotName"></span></div>
@@ -86,7 +87,7 @@
 </div>
 
 <div id="results" class="results" hidden>
-  <section class="sheet"><h2 id="resultTitle"></h2><p id="resultNote" class="hint"></p><canvas id="podium" width="1040" height="470" hidden></canvas><ol id="resultRows"></ol><ul id="awards" class="awards"></ul><button class="big" id="again">Otağa qayıt</button><button class="plain" id="enough" hidden>Ana səhifə</button></section>
+  <section class="sheet"><h2 id="resultTitle"></h2><p id="resultNote" class="hint"></p><div id="versus" class="versus" hidden></div><canvas id="podium" width="1040" height="470" hidden></canvas><ol id="resultRows"></ol><ul id="awards" class="awards"></ul><button class="big" id="again">Otağa qayıt</button><button class="plain" id="enough" hidden>Ana səhifə</button></section>
 </div>
 
 <nav class="tools">
