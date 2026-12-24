@@ -7,7 +7,7 @@ let made = 0;
 const ctx = new Proxy({}, { get: () => () => ctx, set: () => true });
 globalThis.document = { createElement: () => (made++, { width: 0, height: 0, getContext: () => ctx }) };
 
-const cars = (color, ...models) => models.map((model) => ({ model, color }));
+const cars = (color, ...models) => models.map((model) => ({ model, color, a: 0 }));
 
 /** How many pictures drawing these cars in every direction still has to make. */
 function missing(sprites, list) {
@@ -22,6 +22,21 @@ test('the cars of the next race are prepared too, even when there are as many as
   const next = cars('#1f6fe0', 2, 3);
   sprites.warm(next, Infinity);
   assert.equal(missing(sprites, next), 0);
+});
+
+test('what the cars need next is prepared first: all of them as they stand, then the small turns', () => {
+  const sprites = new CarSprites(1);
+  const grid = cars('#e5352b', 0, 1, 2, 3, 4, 5).map((c, i) => ({ ...c, a: 2 + i * 0.7 }));
+  const turned = (by) => grid.map((c) => ({ ...c, a: c.a + by }));
+  const count = (list) => {
+    made = 0;
+    for (const c of list) sprites.draw(ctx, c.model, c.color, c.a, 0, 0);
+    return made;
+  };
+  for (const _ of grid) sprites.warm(grid, -1); // no time at all: one picture at a time
+  assert.equal(count(grid), 0);
+  for (let i = 0; i < 2 * grid.length; i++) sprites.warm(grid, -1);
+  assert.equal(count(turned(0.09)) + count(turned(-0.09)), 0);
 });
 
 test('pictures of cars that left are thrown away, or a long evening would fill the memory', () => {

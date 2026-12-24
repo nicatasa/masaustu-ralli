@@ -10,6 +10,7 @@ const VIEW_AREA = 1320 * 742; // world units visible on every screen, whatever i
 const MAX_PIXELS = { high: 1920 * 1080, low: 1120 * 630 };
 const SKIDS = 420;
 const WARM_MS = 2; // time per frame for preparing car pictures ahead of need
+const EARLY_MS = 6; // the same before the start, when nothing moves yet
 const PAINT_MS = 5; // time per frame for painting a new track
 const PUFFS = { high: 110, low: 40 };
 const MAIL = 0.45; // seconds from the sender of an invitation to the guest
@@ -250,7 +251,7 @@ export class View {
 
   /**
    * poses: cars as they should appear now {id,x,y,z,a,vx,vy,name,model,color,me,say,...}
-   * scene: {boxes, ents, ghosts, ball, alive, time}
+   * scene: {boxes, ents, ghosts, ball, alive, time, early: before the start}
    */
   draw(poses, scene, target, dt) {
     const { ctx, canvas, scale: s, baked } = this;
@@ -283,7 +284,7 @@ export class View {
     if (paw) this.extras.pawShadow(pen, paw);
 
     const ghosts = scene.ghosts.filter((g) => seen(g.x, g.y));
-    this.cars.warm([...poses, ...scene.ghosts], WARM_MS);
+    this.cars.warm([...poses, ...scene.ghosts], scene.early && !this.painting ? EARLY_MS : WARM_MS);
     ctx.globalAlpha = 0.42;
     for (const g of ghosts) this.cars.draw(ctx, g.model, g.color, g.a, X(g.x), Y(g.y));
     ctx.globalAlpha = 1;

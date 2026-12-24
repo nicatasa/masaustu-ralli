@@ -64,10 +64,12 @@ export function drawCar(ctx, model, color, angle, s) {
   MODELS[model].parts.forEach((p, order) => {
     const col = p.c === 'body' ? color : p.c;
     const steps = Math.max(1, Math.ceil((p.z[1] - p.z[0]) * K * s));
+    const outline = (b, f, w) => ({ mid: (b + f) / 2, pts: rectPoly(((f - b) / 2) * s, w * s, angle, p.r * s) });
+    const same = p.top ? null : outline(...p.x, p.w); // most parts are as wide at the top as at the bottom
     for (let i = 0; i <= steps; i++) {
       const t = i / steps;
-      const [b, f, w] = p.top ? [mix(p.x[0], p.top[0], t), mix(p.x[1], p.top[1], t), mix(p.w, p.top[2], t)] : [p.x[0], p.x[1], p.w];
-      for (const y of p.pair ? [p.y, -p.y] : [0]) slices.push({ z: mix(p.z[0], p.z[1], t), order, cap: i === steps, b, f, w, y, col, r: p.r });
+      const { mid, pts } = same ?? outline(mix(p.x[0], p.top[0], t), mix(p.x[1], p.top[1], t), mix(p.w, p.top[2], t));
+      for (const y of p.pair ? [p.y, -p.y] : [0]) slices.push({ z: mix(p.z[0], p.z[1], t), order, cap: i === steps, mid, pts, y, col });
     }
   });
   slices.sort((a, b) => a.z - b.z || a.order - b.order);
@@ -75,12 +77,10 @@ export function drawCar(ctx, model, color, angle, s) {
   const sn = Math.sin(angle);
   const fills = new Map();
   for (const l of slices) {
-    const mid = (l.b + l.f) / 2;
-    const cx = (mid * c - l.y * sn) * s;
-    const cy = (mid * sn + l.y * c - l.z * K) * s;
-    const pts = rectPoly(((l.f - l.b) / 2) * s, l.w * s, angle, l.r * s);
+    const cx = (l.mid * c - l.y * sn) * s;
+    const cy = (l.mid * sn + l.y * c - l.z * K) * s;
     ctx.beginPath();
-    for (const [x, y] of pts) ctx.lineTo(cx + x, cy + y);
+    for (const [x, y] of l.pts) ctx.lineTo(cx + x, cy + y);
     ctx.closePath();
     if (l.cap) ctx.fillStyle = tint(l.col, 0.14);
     else {
@@ -98,6 +98,8 @@ export function drawCar(ctx, model, color, angle, s) {
 }
 
 const FRAMES = 64;
+const STEP = (Math.PI * 2) / FRAMES;
+const turnOf = (n) => ((n % FRAMES) + FRAMES) % FRAMES;
 const REACH = 27;
 const HEAD = 26;
 
@@ -119,44 +121,43 @@ export class CarSprites {
     });
   }
 
-  frame(model, color, angle) {
+  frame(model, color, i) {
     const key = `${model}${color}`;
     if (!this.sheets.has(key)) this.sheets.set(key, []);
     const sheet = this.sheets.get(key);
-    const step = (Math.PI * 2) / FRAMES;
-    const n = Math.round(angle / step);
-    const i = ((n % FRAMES) + FRAMES) % FRAMES;
     if (!sheet[i]) {
       const c = makeCanvas(REACH * 2 * this.s, (REACH * 2 + HEAD) * this.s);
       const ctx = c.getContext('2d');
       ctx.translate(REACH * this.s, (REACH + HEAD) * this.s);
-      drawCar(ctx, model, color, i * step, this.s);
+      drawCar(ctx, model, color, i * STEP, this.s);
       sheet[i] = c;
     }
-    return { img: sheet[i], rest: angle - n * step };
+    return sheet[i];
   }
 
-  /** Prepare missing angles a few at a time, so that a bend does not have to wait for them. */
+  /** Prepare missing angles a few at a time, the nearest first, so that a bend does not have to wait for them. */
   warm(cars, budget) {
     const looks = new Map(cars.map((c) => [`${c.model}${c.color}`, c]));
     const all = [...looks.keys()].join();
     if (this.ready === all) return;
     for (const key of this.sheets.keys()) if (!looks.has(key)) this.sheets.delete(key); // left over from the last race
     const end = performance.now() + budget;
-    for (const [key, { model, color }] of looks)
-      for (let i = 0; i < FRAMES; i++) {
-        if (this.sheets.get(key)?.[i]) continue;
-        this.frame(model, color, (i * Math.PI * 2) / FRAMES);
-        if (performance.now() > end) return;
-      }
+    for (let turn = 0; turn <= FRAMES / 2; turn++)
+      for (const [key, { model, color, a }] of looks)
+        for (const n of [Math.round(a / STEP) + turn, Math.round(a / STEP) - turn]) {
+          if (this.sheets.get(key)?.[turnOf(n)]) continue;
+          this.frame(model, color, turnOf(n));
+          if (performance.now() > end) return;
+        }
     this.ready = all;
   }
 
   /** (x, y) in screen pixels is the point on the ground under the car. */
   draw(ctx, model, color, angle, x, y, z = 0, size = 1) {
-    const { img, rest } = this.frame(model, color, angle);
-    const c = Math.cos(rest) * size;
-    const s = Math.sin(rest) * size;
+    const n = Math.round(angle / STEP);
+    const img = this.frame(model, color, turnOf(n));
+    const c = Math.cos(angle - n * STEP) * size;
+    const s = Math.sin(angle - n * STEP) * size;
     ctx.setTransform(c, s, -s, c, x, y - z * K * this.s);
     ctx.drawImage(img, -REACH * this.s, -(REACH + HEAD) * this.s);
     ctx.setTransform(1, 0, 0, 1, 0, 0);

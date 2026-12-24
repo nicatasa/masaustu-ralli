@@ -469,7 +469,7 @@ function frame(now) {
     const { world } = session;
     const target = tv && race && !view.whole ? director.target(race, now / 1000) : session.target();
     if (tv && director.cut) view.cam.set = false;
-    if (!race || !remote()) view.draw(session.poses(), { boxes: world.items ? world.boxes : [], ents: world.ents, ghosts: race ? race.shadows() : [], ball: session.ball(), alive: session.alive(), time: now / 1000 }, target, dt);
+    if (!race || !remote()) view.draw(session.poses(), { boxes: world.items ? world.boxes : [], ents: world.ents, ghosts: race ? race.shadows() : [], ball: session.ball(), alive: session.alive(), time: now / 1000, early: world.time < 0 }, target, dt);
   }
   if (race) {
     countdown();
