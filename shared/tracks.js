@@ -201,7 +201,7 @@ export function sampleLoop(pts) {
   for (let i = 0; i < count; i++) {
     const d = (i * length) / count;
     while (at[j + 1] < d) j++;
-    const u = (d - at[j]) / (at[j + 1] - at[j]);
+    const u = (d - at[j]) / (at[j + 1] - at[j] || 1); // in a drawing two points may be the same
     const a = fine[j];
     const b = fine[(j + 1) % fine.length];
     xy.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]);
@@ -224,7 +224,7 @@ function placeObject(t, x, y, a) {
 function scatter(def, line, rng) {
   const out = [];
   const zones = [];
-  const roadGap = (x, y) => line.reduce((m, s) => Math.min(m, Math.hypot(s.x - x, s.y - y)), Infinity);
+  const roadGap = (x, y) => Math.sqrt(line.reduce((m, s) => Math.min(m, (s.x - x) ** 2 + (s.y - y) ** 2), Infinity));
   for (const [t, count] of Object.entries(def.scatter)) {
     const p = PROPS[t];
     const size = reach(p);
@@ -276,7 +276,7 @@ function roadMask(def, line) {
     const cy = Math.floor(s.y / CELL);
     for (let j = Math.max(0, cy - span); j <= Math.min(rows - 1, cy + span); j++)
       for (let i = Math.max(0, cx - span); i <= Math.min(cols - 1, cx + span); i++)
-        if (Math.hypot((i + 0.5) * CELL - s.x, (j + 0.5) * CELL - s.y) <= R) mask[j * cols + i] = 1;
+        if (((i + 0.5) * CELL - s.x) ** 2 + ((j + 0.5) * CELL - s.y) ** 2 <= R * R) mask[j * cols + i] = 1;
   }
   return { mask, cols, rows };
 }
@@ -287,19 +287,24 @@ function roadMask(def, line) {
  */
 function furnish(line) {
   const n = line.length;
+  const bends = line.map((s, i) => { const d = line[(i + 1) % n].a - s.a; return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))); });
   const turn = (i, count) => {
     let sum = 0;
-    for (let k = 0; k < count; k++) sum += Math.abs(Math.atan2(Math.sin(line[(i + k + 1) % n].a - line[(i + k) % n].a), Math.cos(line[(i + k + 1) % n].a - line[(i + k) % n].a)));
+    for (let k = 0; k < count; k++) sum += bends[(i + k) % n];
     return sum;
   };
   const taken = [];
   const apart = (i, j) => Math.min(Math.abs(i - j), n - Math.abs(i - j));
   const free = (i, gap) => i > 6 && i < n - 24 && taken.every((j) => apart(i, j) > gap); // behind the line stands the start grid
   const straightest = (count, most, gap) => {
-    const best = line.map((_, i) => i).filter((i) => free(i, gap)).sort((a, b) => turn(a, count) - turn(b, count) || a - b)[0];
-    if (best === undefined || turn(best, count) > most) return [];
-    taken.push(best);
-    return [[best / n, 0]];
+    let best = null;
+    for (let i = 0; i < n; i++) {
+      const sum = free(i, gap) ? turn(i, count) : Infinity;
+      if (sum <= most && sum < (best?.sum ?? Infinity)) best = { i, sum };
+    }
+    if (!best) return [];
+    taken.push(best.i);
+    return [[best.i / n, 0]];
   };
   const ramps = straightest(18, 0.5, 0);
   const pads = [straightest(14, Infinity, 16), straightest(14, 0.8, n / 6), straightest(14, 0.8, n / 6)].flat();

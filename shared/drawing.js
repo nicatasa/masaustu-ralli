@@ -86,12 +86,12 @@ export function problem(own) {
   if (!Array.isArray(p) || p.length % 2 || p.length < 16 || p.length > MAX_POINTS * 2) return NO_ROAD;
   const out = (v, size) => !Number.isInteger(v) || v * UNIT < EDGE - UNIT || v * UNIT > size - EDGE + UNIT;
   if (p.some((v, i) => out(v, i % 2 ? DESK.h : DESK.w))) return 'Yol masadan kənara çıxır.';
-  const line = sampleLoop(pointsOf(own));
-  const length = line.length * SPACING;
-  if (!(length >= SHORT)) return NO_ROAD;
-  if (length > LONG) return 'Yol çox uzundur. Bir az qısa çəkin.';
+  const points = pointsOf(own);
+  const line = lengthOf(points) > LONG ? null : sampleLoop(points); // the road is never shorter than the way from point to point
+  if (!line || line.length * SPACING > LONG) return 'Yol çox uzundur. Bir az qısa çəkin.';
+  if (line.length * SPACING < SHORT || !line.every((s) => Number.isFinite(s.x + s.y + s.a))) return NO_ROAD;
   const xy = line.map((s) => [s.x, s.y]);
-  if (xy.some((_, i) => radius(xy, i, 3) < MIN_BEND)) return 'Döngə çox sərtdir. Bir az geniş çəkin.';
+  if (!xy.every((_, i) => radius(xy, i, 3) >= MIN_BEND)) return 'Döngə çox sərtdir. Bir az geniş çəkin.';
   return null;
 }
 

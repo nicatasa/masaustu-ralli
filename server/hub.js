@@ -12,6 +12,7 @@ const MAX_CLIENTS = 300;
 const MAX_SCREENS = 8; // per room
 const COMEBACK_MS = 25_000;
 const MSG_PER_SECOND = 200;
+const DRAW_MS = 500; // between two drawings of one player: a road is work for the server
 const GRACE_MS = 6; // after a stall: read the waiting inputs first, then catch up
 const MAX_BACKLOG = 64 * 1024;
 const DEAD_BACKLOG = 1024 * 1024; // the other side stopped reading
@@ -108,7 +109,7 @@ export class Hub {
         player.ws.close(4000);
       }
     } else {
-      player = { id: this.nextId++, token: randomUUID(), name: '', car: randomCar(), color: 0, room: null, saidAt: 0, pad: false, screen: false };
+      player = { id: this.nextId++, token: randomUUID(), name: '', car: randomCar(), color: 0, room: null, saidAt: 0, drewAt: 0, pad: false, screen: false };
       player.sendRaw = (text, droppable = false) => {
         const { ws: sock } = player;
         if (sock?.readyState !== 1 || (droppable && sock.bufferedAmount > MAX_BACKLOG)) return;
@@ -189,6 +190,10 @@ export class Hub {
         break;
       case 'opts':
         if (room?.host === player.id && !room.busy) {
+          if (msg.own) {
+            if (Date.now() - player.drewAt < DRAW_MS) break;
+            player.drewAt = Date.now();
+          }
           room.setOpts(msg);
           this.announce();
         }

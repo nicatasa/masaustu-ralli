@@ -115,6 +115,13 @@ test('the server believes nothing that a browser would not send', () => {
     { p: p.map((v) => v + 0.5), th: 'desk' }, { p: p.map(String), th: 'desk' }, { p: Array(9).fill(p).flat(), th: 'desk' }, { p: [5000, ...p.slice(1)], th: 'desk' }, { p: [-3, ...p.slice(1)], th: 'desk' }, { p: [null, ...p.slice(1)], th: 'desk' }, { p: zigzag, th: 'desk' }];
   for (const own of bad) assert.equal(typeof problem(own), 'string', `accepted ${JSON.stringify(own)?.slice(0, 60)}`);
   assert.equal(problem(good), null);
+  // the same place again and again: no road, or one without holes
+  const a = p.slice(0, 2);
+  for (const again of [[...a, ...a, ...a, ...p.slice(0, 180), ...a], [...p.slice(0, 80), ...a, ...a, ...a, ...a, ...a, ...p.slice(80, 160)], Array(40).fill(a).flat()]) {
+    const own = { p: again, th: 'desk' };
+    if (problem(own)) continue;
+    for (const s of getTrack('own', own).line) assert.ok(Number.isFinite(s.x + s.y + s.a), JSON.stringify(s));
+  }
 });
 
 test('server and browser build the same track once, and old drawings are forgotten', () => {
@@ -195,5 +202,20 @@ test('the longest drawing fits into one message', async () => {
   host.send({ t: 'opts', own });
   assert.deepEqual((await host.wait('room', (r) => r.opts.track === 'own')).opts.own, own);
   assert.ok(JSON.stringify({ t: 'opts', own: { p: Array(MAX_POINTS).fill([340, 220]).flat(), th: 'server' } }).length <= 1024);
+  host.ws.close();
+});
+
+test('a flood of drawings does not keep the server busy', async () => {
+  const host = await connectTo(app.port, { name: 'Rauf' });
+  host.send({ t: 'create' });
+  await host.wait('room');
+  const [a, b, c] = [20, 21, 22].map((i) => invent(makeRng(i), 'desk'));
+  for (const own of [a, b]) host.send({ t: 'opts', own });
+  host.send({ t: 'say', i: 1 });
+  await host.wait('say', (m) => m.i === 1);
+  assert.deepEqual(host.last.room.opts.own, a);
+  await new Promise((done) => setTimeout(done, 600));
+  host.send({ t: 'opts', own: c });
+  await host.wait('room', (r) => String(r.opts.own.p) === String(c.p));
   host.ws.close();
 });
