@@ -1,6 +1,6 @@
 /** One room: lobby, the running race and the points table. */
 import { BOT_NAMES, BOT_PACE, botDrive, makeBrain } from '../shared/bots.js';
-import { CARS, COLORS, FILL, LAPS, LEVELS, MAX_PLAYERS, MODES, PHRASES, POINTS, TEAMS } from '../shared/catalog.js';
+import { CARS, COLORS, FILL, LAPS, LEVELS, MAX_PLAYERS, MODES, PHRASES, POINTS, TEAMS, carsLeft, teamPoints } from '../shared/catalog.js';
 import { problem } from '../shared/drawing.js';
 import { DT, USE, addCar, createWorld, packWorld, standings, stepWorld } from '../shared/sim.js';
 import { TRACK_LIST, trackInfo } from '../shared/tracks.js';
@@ -52,6 +52,12 @@ export class Room {
   /** Racing or between two races of a cup: the options are fixed and the clock has to run. */
   get busy() {
     return this.racing || !!this.cup;
+  }
+
+  /** Has the race ended for at least one person? Then it counts, even if everybody leaves before the results. */
+  get decided() {
+    const { world } = this;
+    return !!world && (world.over || world.cars.some((c) => (c.fin || c.out) && !this.roster.find((r) => r.id === c.id).bot));
   }
 
   get full() {
@@ -110,6 +116,7 @@ export class Room {
     Object.assign(player, { room: null, screen: false });
     this.takeOver(player.id);
     if (!this.players.size) { // only a television may still be here: the next ones begin anew
+      if (this.decided) this.finish();
       this.world = this.cup = null;
       this.sums = [0, 0];
     }
@@ -144,7 +151,7 @@ export class Room {
   /** Fresh input state; if a bot was minding this player's car, give it back. */
   takeSeat(player) {
     Object.assign(player, { queue: [], ack: 0, last: [0, 0], synced: false, silent: 0, late: 0, deep: 0, tapped: 0 });
-    const car = this.world?.cars.find((c) => c.id === player.id);
+    const car = !player.screen && this.world?.cars.find((c) => c.id === player.id);
     if (!car) return;
     if (player.away) return void this.takeOver(car.id);
     car.bot = false;
@@ -155,7 +162,6 @@ export class Room {
     const car = this.world?.cars.find((c) => c.id === id);
     if (!car) return;
     car.bot = true;
-    if (!car.fin && !car.out) car.helped = true; // laps from here on are not a personal record
     this.brains.set(id, makeBrain());
   }
 
@@ -215,7 +221,8 @@ export class Room {
   /** Everybody who is here, then the bots of the last race of a cup, then new bots for the empty places. */
   crew(bots = []) {
     const { fill } = this.opts;
-    const crew = this.online().map(({ id, name, car, color, team }) => ({ id, name, car, color, bot: false, team: this.teamed ? team : 0 }));
+    // the next race of a cup begins by itself: it does not forget those whose line has just dropped
+    const crew = (this.cup ? [...this.players.values()] : this.online()).map(({ id, name, car, color, team }) => ({ id, name, car, color, bot: false, team: this.teamed ? team : 0 }));
     const people = crew.length;
     const inTeam = (t) => crew.filter((c) => c.team === t).length;
     // bots even out the teams, but do not change sides without need
@@ -251,7 +258,7 @@ export class Room {
       if (r.bot) this.brains.set(r.id, makeBrain());
     });
     this.tally = new Tally(this.world);
-    for (const p of this.online()) this.takeSeat(p);
+    for (const p of this.players.values()) p.ws ? this.takeSeat(p) : this.takeOver(p.id);
     this.left = 0;
     this.ending = 0;
     this.sync();
@@ -324,7 +331,7 @@ export class Room {
   feed(car) {
     const p = this.players.get(car.id);
     if (car.bot || car.fin || !p?.ws) {
-      if (!car.fin && this.world.time > 0) car.led = (car.led ?? 0) + DT; // seconds without a person at the wheel
+      if (!car.fin && this.world.time > 0) car.led = (car.led ?? 0) + DT; // seconds with a bot at the wheel: no personal record any more
       if (p?.queue.length) p.ack = p.queue.at(-1)[0];
       if (p) this.unsync(p);
       if (!this.brains.has(car.id)) this.brains.set(car.id, makeBrain());
@@ -391,30 +398,33 @@ export class Room {
     const { world } = this;
     const { records, week } = this.office;
     const earned = []; // who has earned something for the week: alone against bots nobody does, and a bot at the wheel does not either
+    let drivers = 0; // people who really took part
     const rows = standings(world).map((c, i) => {
       const r = this.roster.find((x) => x.id === c.id);
       const player = this.players.get(c.id);
       const pts = this.worth(c, i);
       if (player) player.score += pts;
-      const clean = !r.bot && !c.helped && c.best > 0 && !world.track.own;
-      const row = { id: c.id, name: r.name, car: r.car, color: r.color, bot: r.bot, time: c.fin, out: c.out, best: c.best, pts, record: clean ? Infinity : 0, team: r.team, goals: c.goals, week: null };
-      if (!r.bot && (c.led ?? 0) * 2 < (c.fin || c.out || world.time)) earned.push(row);
+      const clean = !r.bot && !c.led && c.best > 0 && !world.track.own;
+      const led = (c.led ?? 0) / (c.fin || c.out || world.time); // part of the race
+      const row = { id: c.id, name: r.name, car: r.car, color: r.color, bot: r.bot, time: c.fin, out: c.out, best: c.best, pts, record: clean ? Infinity : 0, team: r.team, goals: c.goals, week: null, mostlyBot: led >= 0.5 };
+      if (!r.bot && led < 0.9) drivers++;
+      if (!r.bot && !row.mostlyBot) earned.push(row);
       return row;
     });
-    if (rows.filter((r) => !r.bot).length > 1) {
+    if (drivers > 1) {
       for (const r of earned) week.add(r.name, r.pts);
       for (const r of earned) r.week = week.of(r.name);
     }
     // the fastest lap first: only one of them can be the new record
     for (const r of rows.filter((x) => x.record).sort((x, y) => x.best - y.best)) r.record = records.add(world.track.id, r.name, r.best);
-    const sums = this.teamed ? [1, 2].map((t) => rows.reduce((s, r) => s + (r.team === t ? r.pts : 0), 0)) : null;
+    const sums = this.teamed ? teamPoints(rows) : null;
     sums?.forEach((n, i) => (this.sums[i] += n));
     this.cup?.add(rows, sums);
     const cup = this.cup?.state();
     if (!cup?.next) this.cup = null;
     this.world = null;
     this.brains.clear();
-    this.cast({ t: 'results', cup, mode: world.mode, track: world.track.id, rows, awards: this.tally.awards(), teams: this.teams(), score: world.ball?.score ?? sums });
+    this.cast({ t: 'results', cup, mode: world.mode, track: world.track.id, rows, awards: this.tally.awards(), teams: this.teams(), score: world.ball?.score ?? (sums && world.mode === 'bomb' ? carsLeft(world.cars) : sums) });
     this.sync();
   }
 

@@ -35,7 +35,9 @@ const HOME = festive() ? 'ny' : 'desk'; // the table behind the front page
 const query = new URLSearchParams(location.search);
 let tv = query.has('tv'); // this page is the big screen of a room: it shows everything and drives nothing
 // pad: the picture is on the big screen, this phone only steers
-const me = { id: 0, name: load('name', ''), car: pick('car', CARS), color: pick('color', COLORS), pad: query.has('pult') };
+const me = { given: 0, name: load('name', ''), car: pick('car', CARS), color: pick('color', COLORS), pad: query.has('pult') };
+// a television is nobody, even if this tab has just driven in the same race
+Object.defineProperty(me, 'id', { get: () => (tv ? null : me.given) });
 let room = null;
 let race = null;
 let demo = null;
@@ -112,7 +114,7 @@ const net = new Net({
   onState: (ok) => ($('offline').hidden = ok),
   on: {
     welcome(m) {
-      me.id = m.id;
+      me.given = m.id;
       urls = m.urls;
       news(m.news);
       showRooms(m.rooms, join, watch);
@@ -124,8 +126,9 @@ const net = new Net({
       } else if (room && m.room !== room.code) {
         // we were away for too long or the server restarted: try to walk back in
         const { code, solo } = room;
+        const done = race?.me?.fin && !race.msg.helped; // only the results were still to come
         leaveRoom();
-        if (solo) toast('Əlaqə kəsildi, bu cəhd sayılmır. Yenidən başlayın.');
+        if (solo) toast(done ? 'Əlaqə kəsildi, amma vaxtınız cədvələ yazıldı.' : 'Əlaqə kəsildi, bu cəhd sayılmır. Yenidən başlayın.');
         else join(code);
       }
     },

@@ -93,6 +93,22 @@ test('a guest who comes in the pause drives from the next race on, one who leave
   assert.equal(row('B').pts, 0);
 });
 
+test('whose line drops at the end of the pause still takes part: a bot drives until they are back', () => {
+  const { room, people: [a, b] } = lobby(['A', 'B']);
+  room.start();
+  finish(room);
+  b.ws = null;
+  room.detach(b);
+  room.advance(20);
+  assert.ok(room.racing);
+  const car = room.world.cars.find((c) => c.id === b.id);
+  assert.equal(car?.bot, true);
+  b.ws = {};
+  room.resume(b);
+  assert.equal(car.bot, false);
+  assert.equal(room.world.cars.find((c) => c.id === a.id).bot, false);
+});
+
 test('a reload in the pause brings the table back; while nobody is there the cup waits', () => {
   const { room, people: [a] } = lobby(['A']);
   room.start();
@@ -144,6 +160,23 @@ test('when the last one leaves and only a television is still there, the next on
   assert.ok(tv.got('room').racing);
   room.remove(a);
   assert.deepEqual([room.busy, tv.got('room').racing], [false, false]);
+});
+
+test('nobody changes sides in the middle of a cup', () => {
+  const hub = new Hub(office());
+  const [host, guest] = [person(1), person(2)];
+  hub.create(host);
+  const { room } = host;
+  hub.enter(guest, room);
+  hub.handle(host, { t: 'opts', mode: 'cup', teams: true, fill: 0 });
+  hub.handle(guest, { t: 'team', i: 1 });
+  hub.handle(guest, { t: 'team', i: 2 });
+  assert.equal(guest.team, 2, 'before it everybody may');
+  room.start();
+  finish(room);
+  hub.handle(guest, { t: 'team', i: 1 });
+  assert.equal(guest.team, 2);
+  hub.close();
 });
 
 test('only between two races the host can stop the cup, and only then the options open again', () => {

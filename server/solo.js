@@ -21,6 +21,7 @@ export class Solo extends Room {
   start() {
     const [p] = this.online();
     if (!p || (this.racing && this.world.time < 0)) return null;
+    if (this.decided) this.keep(); // only the results were still to come
     const { day, track, car } = this.office.daily.today();
     this.opts.track = track;
     this.run = { day, path: [] };
@@ -30,7 +31,7 @@ export class Solo extends Room {
   }
 
   raceMsg() {
-    return { ...super.raceMsg(), solo: true, ghosts: this.ghosts, helped: !!this.world.cars[0].helped };
+    return { ...super.raceMsg(), solo: true, ghosts: this.ghosts, helped: !!this.world.cars[0].led };
   }
 
   tick() {
@@ -42,17 +43,22 @@ export class Solo extends Room {
     if (car.fin && world.time > car.fin + AFTER_FINISH) this.finish();
   }
 
-  finish() {
+  /** The run goes into the tables. Returns what the driver reads about it. */
+  keep() {
     const { office, world } = this;
-    const [car] = world.cars;
-    const [{ name, color }] = this.roster;
-    const time = Math.round(car.fin * 100) / 100;
-    const clean = time > 0 && !car.helped;
+    const [{ fin, best, led }] = world.cars;
+    const [{ name, color, car }] = this.roster;
+    const time = Math.round(fin * 100) / 100;
+    const clean = time > 0 && !led;
     const run = clean ? office.daily.add({ ...this.run, name, color, s: time }) : null;
-    const record = clean && car.best ? office.records.add(world.track.id, name, car.best) : 0;
-    const { car: model } = this.roster[0];
+    const record = clean && best ? office.records.add(world.track.id, name, best) : 0;
+    return { t: 'results', solo: true, track: world.track.id, car, time, helped: !!led, run, record, best, table: office.daily.table() };
+  }
+
+  finish() {
+    const results = this.keep();
     this.world = null;
     this.brains.clear();
-    this.cast({ t: 'results', solo: true, track: world.track.id, car: model, time, helped: !!car.helped, run, record, best: car.best, table: office.daily.table() });
+    this.cast(results);
   }
 }

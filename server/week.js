@@ -11,10 +11,10 @@ export class Week extends Store {
   table() {
     const d = this.now();
     const monday = dayOf(new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7)));
-    if (this.data.monday !== monday) {
-      const { table: [first] = [], last = null } = this.data;
-      this.data = { monday, table: [], last: first ? { name: first.name, pts: first.pts } : last };
-    }
+    const { table, last = null } = this.data;
+    const [first] = Array.isArray(table) ? table : []; // the file may have been edited by hand
+    if (this.data.monday !== monday) this.data = { monday, table: [], last: first ? { name: first.name, pts: first.pts } : last };
+    else if (!Array.isArray(table)) this.data.table = [];
     return this.data.table;
   }
 

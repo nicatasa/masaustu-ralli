@@ -83,7 +83,7 @@ Telefonda ekran düymələri var, qaz avtomatikdir. Gamepad dəstəyi də var, a
 Lobbidə üç əlavəni açıb bağlamaq olar:
 
 - **Silahlar**: bağlı olanda yolda qutu olmur.
-- **Komanda**: iki tərəf yarışır, hər kəsin xalı öz komandasına yazılır. Şöbələrin adını özünüz verirsiniz. Kağız top həmişə komandalıdır.
+- **Komanda**: iki tərəf yarışır, hər kəsin xalı öz komandasına yazılır. Bir tərəfdə adam azdırsa, onların xalı mütənasib artırılır ki, şans bərabər olsun. Komandalı bombada axıra maşını qalan tərəf udur. Şöbələrin adını özünüz verirsiniz. Kağız top həmişə komandalıdır.
 - **Canlı masa**: pişik yola pəncə vurur, zəng gələn telefon titrəyib maşınları itələyir. Pəncənin düşəcəyi yeri qırmızı halqa əvvəlcədən göstərir.
 
 ### Treklər

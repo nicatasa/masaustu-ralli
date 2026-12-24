@@ -92,10 +92,50 @@ test('a clean run is kept and becomes the ghost of the next one', () => {
   assert.deepEqual(race.shadows(), [], 'gone after its finish');
 });
 
+/** Plays until the car is over the line; the results come a moment later. */
+const toFinish = (room, p) => playRoom(room, [p], { until: () => room.world.cars[0].fin > 0 });
+
+test('whoever starts over or leaves right after the finish keeps the run', () => {
+  const { kept, room, p } = solo();
+  toFinish(room, p);
+  const time = Math.round(room.world.cars[0].fin * 100) / 100;
+  room.start();
+  assert.ok(room.world.time < 0, 'the next run begins at once');
+  assert.deepEqual(kept.daily.table().map((r) => [r.name, r.s]), [['Nigar', time]]);
+  assert.equal(p.got('race').ghosts[0].s, time, 'and has the last one as its ghost');
+  assert.equal(p.got('results'), undefined);
+
+  const other = solo();
+  toFinish(other.room, other.p);
+  other.room.remove(other.p);
+  assert.equal(other.kept.daily.table().length, 1);
+  assert.equal(other.kept.records.data[other.kept.daily.today().track].length, 1);
+});
+
+test('a reload during the countdown costs nothing: no bot has driven yet', () => {
+  const { room, p } = solo();
+  playRoom(room, [p], { seconds: 1 });
+  room.detach(p);
+  playRoom(room, [], { seconds: 0.5 });
+  room.resume(p);
+  assert.equal(p.got('race').helped, false);
+  playRoom(room, [p]);
+  assert.equal(p.got('results').run.place, 1);
+});
+
+test('a data file without its list does not lock anybody out', () => {
+  const d = daily(2026, 12, 25);
+  const { day, track } = d.today();
+  d.data = { day, track };
+  assert.deepEqual(d.table(), []);
+  assert.equal(d.add(run('Aysel', 50)).place, 1);
+});
+
 test('a run that a bot helped with does not count', () => {
   const { kept, room, p } = solo();
   playRoom(room, [p], { seconds: 10 });
   room.detach(p);
+  playRoom(room, [], { seconds: 0.1 });
   room.resume(p);
   playRoom(room, [p]);
   assert.equal(p.got('results').run, null);

@@ -80,6 +80,27 @@ test('the same tab as a screen and then as a player', async () => {
   page.ws.close();
 });
 
+test('who leaves the race and becomes its screen does not drive any more, not even after a lost line', async () => {
+  const a = await client({ name: 'A' });
+  const b = await client({ name: 'B' });
+  a.send({ t: 'create' });
+  const { code } = await a.wait('room');
+  b.send({ t: 'join', code });
+  await a.wait('room', (r) => r.players.length === 2);
+  a.send({ t: 'start' });
+  await b.wait('race');
+  b.send({ t: 'watch', code });
+  await a.wait('room', (r) => r.screens === 1);
+  b.ws.close();
+  await a.wait('room', (r) => !r.screens);
+  const again = await client({ tv: true, token: b.last.welcome.token });
+  await again.wait('race');
+  const { world } = app.hub.rooms.get(code);
+  assert.equal(world.cars.find((c) => c.id === b.last.welcome.id).bot, true);
+  a.ws.close();
+  again.ws.close();
+});
+
 /* ---------- the camera ---------- */
 
 const car = (id, total, x, more = {}) => ({ id, total, x, y: 500, vx: 0, vy: 0, out: 0, fin: 0, ...more });

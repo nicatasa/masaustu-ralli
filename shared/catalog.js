@@ -63,8 +63,12 @@ export const LEVELS = [
 export const MAX_PLAYERS = 12;
 export const POINTS = [10, 8, 6, 5, 4, 3, 2, 1];
 
-/** Points of both teams if the race ended in this order. */
-export const teamPoints = (order) => order.reduce((sum, c, i) => {
-  sum[c.team - 1] += POINTS[i] ?? 0;
-  return sum;
-}, [0, 0]);
+/** Points of both teams, from rows like { team, pts }. In a smaller team every car counts for more, or it could never win. */
+export function teamPoints(rows) {
+  const sides = [1, 2].map((t) => rows.filter((r) => r.team === t));
+  const most = Math.max(...sides.map((s) => s.length));
+  return sides.map((s) => Math.round((s.reduce((sum, r) => sum + r.pts, 0) * most) / (s.length || 1)));
+}
+
+/** The score of the bomb mode: the team that is still there wins. */
+export const carsLeft = (cars) => [1, 2].map((t) => cars.filter((c) => c.team === t && !c.out).length);

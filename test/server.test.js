@@ -3,11 +3,12 @@ import { ReadStream, readFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { after, before, test } from 'node:test';
 import { WebSocket } from 'ws';
+import { Hub } from '../server/hub.js';
 import { resolveFile, startServer } from '../server/index.js';
 import { Records } from '../server/records.js';
 import { cleanName } from '../server/room.js';
 import { addCar, createWorld, unpackWorld } from '../shared/sim.js';
-import { connectTo } from './player.js';
+import { connectTo, office } from './player.js';
 
 let app;
 before(async () => (app = await startServer(0, null)));
@@ -102,6 +103,25 @@ test('a room is listed again when its only player comes back after a reload', as
   await visitor.wait('rooms', listed);
   again.ws.close();
   visitor.ws.close();
+});
+
+test('when the seat of the last player is given up, the list says that nobody races any more', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const hub = new Hub(office());
+  const socket = () => ({ readyState: 1, bufferedAmount: 0, inbox: [], send(text) { this.inbox.push(JSON.parse(text)); }, address: 'here' });
+  const front = socket();
+  hub.hello(front, { name: 'Baxan' });
+  const tv = hub.hello(socket(), { tv: true });
+  hub.handle(tv, { t: 'watch' });
+  const p = hub.hello(socket(), { name: 'Sahib' });
+  hub.handle(p, { t: 'join', code: tv.room.code });
+  tv.room.start();
+  hub.lost(p);
+  const last = () => front.inbox.findLast((m) => m.t === 'rooms').l[0].racing;
+  assert.equal(last(), true);
+  t.mock.timers.tick(25_000);
+  assert.equal(last(), false);
+  hub.close();
 });
 
 test('a full room turns people away without taking them out of their own room', async () => {

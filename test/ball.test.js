@@ -150,6 +150,20 @@ test('a snapshot restores the ball and the score', () => {
   assert.deepEqual(b.ball.score.length, 2);
 });
 
+test('after a goal browsers go back to the own half in the same tick as the server', () => {
+  const a = match([1, 2]);
+  a.shoot(1, 1);
+  a.run(1);
+  const b = createWorld({ trackId: 'pitch', mode: 'ball', authority: false });
+  for (const [id, team] of [[1, 1], [2, 2]]) addCar(b, id, id - 1, 2, 1, team);
+  while (a.ball.rest > 0) {
+    unpackWorld(b, JSON.parse(JSON.stringify(packWorld(a.world)))); // every tick could be the one a snapshot comes from
+    stepWorld(a.world);
+    stepWorld(b);
+    assert.ok(Math.abs(a.ball.x - b.ball.x) < 5 && Math.abs(a.world.cars[0].x - b.cars[0].x) < 5, `${a.ball.rest} s before the kick-off`);
+  }
+});
+
 test('bots play football: goals at both ends, few of them own goals', () => {
   const total = { goals: 0, own: 0, sides: [0, 0] };
   for (const seed of [1, 2, 3, 4]) {

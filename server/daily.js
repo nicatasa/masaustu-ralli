@@ -24,7 +24,7 @@ export class Daily extends Store {
   /** Best runs of today, fastest first. Older ones are gone, and so are those on a circuit that is no longer today's. */
   runs() {
     const { day, track } = this.today();
-    if (this.data.day !== day || this.data.track !== track) this.data = { day, track, runs: [] };
+    if (this.data.day !== day || this.data.track !== track || !Array.isArray(this.data.runs)) this.data = { day, track, runs: [] };
     return this.data.runs;
   }
 

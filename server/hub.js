@@ -141,6 +141,7 @@ export class Hub {
     player.bye = setTimeout(() => {
       this.leave(player);
       this.players.delete(player.token);
+      this.announce();
     }, COMEBACK_MS).unref(); // the process may end without waiting for them
     this.announce();
   }
@@ -205,7 +206,7 @@ export class Hub {
         else player.away = msg.on;
         break;
       case 'team':
-        if (room && int(msg.i, 1, 2) !== null) {
+        if (room && !room.cup && int(msg.i, 1, 2) !== null) {
           player.team = msg.i; // counts from the next start
           room.sync();
         }
@@ -282,8 +283,10 @@ export class Hub {
   leave(player) {
     const { room } = player;
     if (!room) return;
+    const { racing } = room;
     room.remove(player);
     if (room.empty) this.rooms.delete(room.code);
+    if (racing && !room.racing) this.tell(this.news()); // the last one has left, but what was decided counts
   }
 
   list() {

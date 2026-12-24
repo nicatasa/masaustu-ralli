@@ -119,6 +119,49 @@ test('whoever leaves after the finish keeps the points and the record', () => {
   assert.ok(row(b, a.id).week);
 });
 
+test('all have finished and leave at once: what they earned stays, a television shows the results', () => {
+  const { room, people, week: w, kept } = lobby('Nigar', 'Rauf');
+  const tv = person(9);
+  room.show(tv);
+  room.start();
+  playRoom(room, people, { until: () => people.every((p) => room.world.cars.find((c) => c.id === p.id).fin) });
+  assert.ok(room.racing, 'the bots still drive');
+  for (const p of people) room.remove(p);
+  assert.deepEqual([room.busy, w.table().length, kept.records.data.desk.length], [false, 2, 2]);
+  assert.equal(row(tv, 1).name, 'Nigar');
+  // but a race that all of them give up in the middle is worth nothing
+  for (const p of people) room.add(p);
+  tv.inbox.length = 0;
+  room.start();
+  playRoom(room, people, { seconds: 12 });
+  for (const p of people) room.remove(p);
+  assert.equal(tv.got('results'), undefined);
+  assert.deepEqual(w.table().map((r) => r.races), [1, 1]);
+});
+
+test('a rival who never drove is no rival, one who gave up on the way is', () => {
+  const after = (seconds) => {
+    const { room, people, week: w } = lobby('Nigar', 'Rauf');
+    const [a, b] = people;
+    room.start();
+    playRoom(room, people, { seconds });
+    room.remove(b);
+    playRoom(room, [a]);
+    assert.equal(row(a).mostlyBot, false);
+    return w.table().map((r) => r.name);
+  };
+  assert.deepEqual(after(1), [], 'left during the countdown');
+  assert.deepEqual(after(20), ['Nigar']);
+});
+
+test('a data file without its table does not lock anybody out', () => {
+  const w = week(2026, 12, 22);
+  w.data = { monday: '2026-12-21', last: { name: 'Aysel', pts: 9 } };
+  assert.deepEqual(w.news(), { table: [], last: { name: 'Aysel', pts: 9 }, crown: 'Aysel' });
+  w.data = { monday: '2026-12-14', table: 'nonsense' };
+  assert.deepEqual(w.table(), []);
+});
+
 test('everybody sees who wears the crown, in the lobby and on the car', () => {
   const { room, people: [a], week: w } = lobby('Nigar', 'Rauf');
   w.add('Rauf', 5);

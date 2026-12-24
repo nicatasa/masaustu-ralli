@@ -1,6 +1,6 @@
 /** Menus, lobby, HUD and results. Text from other people only ever goes through textContent. */
 import { MATCH } from '../../shared/ball.js';
-import { AWARDS, CARS, COLORS, FILL, LAPS, LEVELS, MODES, PHRASES, TEAMS, nth, teamPoints } from '../../shared/catalog.js';
+import { AWARDS, CARS, COLORS, FILL, LAPS, LEVELS, MODES, PHRASES, POINTS, TEAMS, carsLeft, nth, teamPoints } from '../../shared/catalog.js';
 import { ITEM, timeLeft } from '../../shared/sim.js';
 import { TRACK_LIST, getTrack, trackInfo } from '../../shared/tracks.js';
 import { drawOutline } from './bake.js';
@@ -358,10 +358,13 @@ function showPlaces(race) {
   set('placeOf', me && !solo ? (mode === 'bomb' && !me.out ? 'qalıb' : `/${list.length}`) : '');
   const n = world.track.line.length;
   const lead = race.me && !race.me.out ? race.me : list[0];
-  if (!$('sums').hidden) teamPoints(list).forEach((p, i) => {
-    const b = $('sums').children[i];
-    if (b.textContent !== String(p)) b.textContent = p;
-  });
+  if (!$('sums').hidden) {
+    const score = mode === 'bomb' ? carsLeft(list) : teamPoints(list.map((c, i) => ({ team: c.team, pts: POINTS[i] ?? 0 })));
+    score.forEach((n, i) => {
+      const b = $('sums').children[i];
+      if (b.textContent !== String(n)) b.textContent = n;
+    });
+  }
   if (mode === 'race') {
     set('lap', `${cup ? `Kubok ${cup.n}/${cup.of}, d` : 'D'}övrə ${Math.min(world.laps, Math.max(1, Math.floor(lead.total / n) + 1))}/${world.laps}`);
     // the winner is in: whoever still drives has to know that the race is about to close
@@ -497,7 +500,7 @@ function cupTitle({ table: [best], score }, meId, teams, rows) {
 function weekNote(rows, meId) {
   const mine = rows.find((r) => r.id === meId);
   if (!mine || rows.filter((r) => !r.bot).length < 2) return '';
-  if (!mine.week) return 'Yarışın çoxunu bot sürdü, xallar həftənin cədvəlinə yazılmadı.';
+  if (!mine.week) return `${mine.mostlyBot ? 'Yarışın çoxunu' : 'Rəqiblərinizin maşınını'} bot sürdü, xallar həftənin cədvəlinə yazılmadı.`;
   const { place, pts } = mine.week;
   return place === 1 ? `Həftənin lideri sizsiniz: ${pts} xal.` : `Həftənin cədvəli: ${nth(place)} yer, ${pts} xal.`;
 }
@@ -560,6 +563,7 @@ export function showResults(msg, meId) {
     if (msg.mode === 'race') info = r.time ? formatTime(r.time) : 'bitirmədi';
     else if (r.goals) info = `${r.goals} qol`;
     else if (r.out) info = `${Math.round(r.out)} san dözdü`;
+    else if (msg.mode === 'bomb') info = 'axıra qaldı';
     return resultRow(r, msg.mode === 'ball' ? '' : String(i + 1), r.id === meId, [info, ...recordMark(r)], r.pts ? `+${r.pts}` : '');
   }));
   showAwards(msg);

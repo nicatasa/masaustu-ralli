@@ -67,20 +67,44 @@ function finish(room, ids) {
 }
 
 test('department against department: a race counts the points of all cars of a team, the room adds them up', () => {
-  const { room, people: [a, b, c] } = lobby(['A', 'B', 'C'], { mode: 'race', fill: 0, teams: true, names: ['Satış', ''] });
+  const { room, people: [a, b, c, d] } = lobby(['A', 'B', 'C', 'D'], { mode: 'race', fill: 0, teams: true, names: ['Satış', ''] });
   room.start();
-  assert.deepEqual(room.roster.map((r) => r.team).sort(), [1, 1, 2]);
-  finish(room, [a.id, b.id, c.id]);
+  assert.deepEqual(room.roster.map((r) => r.team).sort(), [1, 1, 2, 2]);
+  finish(room, [a.id, b.id, c.id, d.id]);
   const { score, rows } = a.got('results');
-  assert.deepEqual(score, [POINTS[0] + POINTS[2], POINTS[1]]);
-  assert.deepEqual(rows.map((r) => r.pts), POINTS.slice(0, 3));
+  assert.deepEqual(score, [POINTS[0] + POINTS[2], POINTS[1] + POINTS[3]]);
+  assert.deepEqual(rows.map((r) => r.pts), POINTS.slice(0, 4));
   room.start();
-  finish(room, [b.id, a.id, c.id]);
-  assert.deepEqual(a.got('room').teams, [{ name: 'Satış', score: 30 }, { name: 'Göylər', score: 18 }]);
+  finish(room, [b.id, d.id, a.id, c.id]);
+  assert.deepEqual(a.got('room').teams, [{ name: 'Satış', score: 27 }, { name: 'Göylər', score: 31 }]);
   room.setOpts({ teams: false });
   assert.equal(a.got('room').teams, null);
   room.start();
   assert.ok(room.roster.every((r) => !r.team));
+});
+
+test('one against two: the points of the smaller team count for more, so that it can win too', () => {
+  const { room, people: [a, b, c] } = lobby(['A', 'B', 'C'], { mode: 'race', fill: 0, teams: true });
+  const score = (...order) => {
+    room.start();
+    finish(room, order.map((p) => p.id));
+    return a.got('results').score;
+  };
+  assert.deepEqual(score(b, a, c), [14, 20], 'B is alone and first');
+  assert.deepEqual(score(a, b, c), [16, 16]);
+  assert.deepEqual(score(a, c, b), [18, 12]);
+  assert.deepEqual(a.got('results').rows.map((r) => r.pts), [10, 8, 6], 'everybody keeps the points of the place');
+});
+
+test('the team that is still there wins the bomb, whatever the places are worth', () => {
+  const { room, people: [a] } = lobby(['A', 'B', 'C', 'D', 'E', 'F'], { mode: 'bomb', fill: 0, teams: true });
+  room.start();
+  for (const car of room.world.cars) car.out = { 1: 0, 2: 60, 4: 50, 6: 40, 3: 20, 5: 10 }[car.id];
+  room.finish();
+  const { score, rows } = a.got('results');
+  assert.deepEqual(rows.map((r) => r.id), [1, 2, 4, 6, 3, 5]);
+  assert.deepEqual(score, [1, 0]);
+  assert.deepEqual(a.got('room').teams.map((t) => t.score), [17, 19], 'the room still adds up points');
 });
 
 test('names of the departments are cleaned like all names, nonsense changes nothing', () => {
