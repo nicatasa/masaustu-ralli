@@ -1,6 +1,6 @@
 /** One room: lobby, the running race and the points table. */
 import { BOT_NAMES, BOT_PACE, botDrive, makeBrain } from '../shared/bots.js';
-import { CARS, COLORS, FILL, LAPS, LEVELS, MAX_PLAYERS, MODES, POINTS } from '../shared/catalog.js';
+import { CARS, COLORS, FILL, LAPS, LEVELS, MAX_PLAYERS, MODES, POINTS, TEAMS } from '../shared/catalog.js';
 import { DT, USE, addCar, createWorld, packWorld, standings, stepWorld } from '../shared/sim.js';
 import { TRACK_LIST } from '../shared/tracks.js';
 import { Tally } from './awards.js';
@@ -14,7 +14,9 @@ const QUEUE_HARD = 60;
 const LATE_RESYNC = 20; // this many late inputs in a row: the line got slower for good
 const LINGER = 2.5;
 const SILENT_TICKS = 30; // half a second without input (hidden tab): let go of the pedals
-const LOCAL_EVENTS = new Set(['hit', 'bump', 'pad', 'land', 'turbo', 'fall']); // browsers predict these themselves
+const LOCAL_EVENTS = new Set(['hit', 'bump', 'pad', 'land', 'turbo', 'fall', 'kick']); // browsers predict these themselves
+
+const MATCH_POINTS = { won: 8, draw: 5, lost: 3 }; // and one for every goal
 
 const shuffle = (list) => list.map((v) => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map((p) => p[1]);
 
@@ -26,6 +28,7 @@ export class Room {
     this.players = new Map();
     this.host = 0;
     this.opts = { track: 'desk', mode: 'race', laps: 3, fill: 6, level: 'normal', items: true };
+    this.circuit = 'desk'; // to come back to after an arena
     this.world = null;
     this.roster = [];
     this.brains = new Map();
@@ -47,6 +50,11 @@ export class Room {
     return [...this.players.values()].filter((p) => p.ws);
   }
 
+  /** Two teams against each other. */
+  get teamed() {
+    return !!MODES.find((m) => m.id === this.opts.mode).teams;
+  }
+
   /** Does somebody else in the room already drive this colour? */
   taken(color, player) {
     return [...this.players.values()].some((p) => p !== player && p.color === color);
@@ -54,7 +62,8 @@ export class Room {
 
   add(player) {
     const free = COLORS.findIndex((_, i) => !this.taken(i));
-    Object.assign(player, { room: this, score: 0 });
+    const inTeam = (t) => [...this.players.values()].filter((p) => p.team === t).length;
+    Object.assign(player, { room: this, score: 0, team: inTeam(1) > inTeam(2) ? 2 : 1 });
     this.takeSeat(player);
     if (this.taken(player.color) && free >= 0) player.color = free;
     this.players.set(player.id, player);
@@ -115,12 +124,14 @@ export class Room {
     if (FILL.includes(next.fill)) o.fill = next.fill;
     if (LEVELS.some((l) => l.id === next.level)) o.level = next.level;
     if (typeof next.items === 'boolean') o.items = next.items;
-    // bomb is played in the arena, everything else on a circuit: the track follows the mode, or the mode the track
+    // an arena belongs to one mode: the track follows the mode, or the mode the track
     const { arena } = TRACK_LIST.find((t) => t.id === o.track);
-    if (arena !== (o.mode === 'bomb')) {
-      if (next.track && !next.mode) o.mode = arena ? 'bomb' : 'race';
-      else o.track = TRACK_LIST.find((t) => t.arena !== arena).id;
+    const home = TRACK_LIST.find((t) => t.arena === o.mode);
+    if (arena ? arena !== o.mode : home) {
+      if (next.track && !next.mode) o.mode = arena ?? 'race';
+      else o.track = home?.id ?? this.circuit;
     }
+    if (!TRACK_LIST.find((t) => t.id === o.track).arena) this.circuit = o.track;
     this.opts = o;
     this.sync();
   }
@@ -129,18 +140,32 @@ export class Room {
 
   start() {
     if (this.racing) return 'Yarış artıq gedir.';
-    const people = this.online();
-    const { mode, fill } = this.opts;
-    const names = shuffle(BOT_NAMES);
-    const botCount = Math.max(0, fill - people.length);
-    if (mode !== 'race' && people.length + botCount < 2) return 'Bu rejim üçün ən azı iki maşın lazımdır. Bot əlavə edin.';
-    const used = new Set(people.map((p) => p.color));
-    const spare = COLORS.map((_, i) => i).filter((i) => !used.has(i));
-    const bots = Array.from({ length: botCount }, (_, i) => ({
-      id: -1 - i, name: names[i % names.length], car: Math.floor(Math.random() * CARS.length), color: spare[i % spare.length] ?? i % COLORS.length, bot: true,
-    }));
-    this.begin(shuffle([...people.map(({ id, name, car, color }) => ({ id, name, car, color, bot: false })), ...bots]));
+    const crew = this.crew();
+    if (this.teamed && [1, 2].some((t) => !crew.some((c) => c.team === t))) return 'Hər komandada ən azı bir maşın olmalıdır. Bot əlavə edin və ya kimsə o biri komandaya keçsin.';
+    if (this.opts.mode !== 'race' && crew.length < 2) return 'Bu rejim üçün ən azı iki maşın lazımdır. Bot əlavə edin.';
+    this.begin(shuffle(crew));
     return null;
+  }
+
+  /** Everybody who is here, and bots for the empty places. Two teams are evened out by the bots. */
+  crew() {
+    const { fill } = this.opts;
+    const crew = this.online().map(({ id, name, car, color, team }) => ({ id, name, car, color, bot: false, team: this.teamed ? team : 0 }));
+    const names = shuffle(BOT_NAMES);
+    const used = new Set(crew.map((p) => p.color));
+    const spare = COLORS.map((_, i) => i).filter((i) => !used.has(i));
+    const add = (i, team) => crew.push({ id: -1 - i, name: names[i % names.length], car: randomCar(), color: spare[i % spare.length] ?? i % COLORS.length, bot: true, team });
+    const inTeam = (t) => crew.filter((c) => c.team === t).length;
+    const want = Math.max(inTeam(1), inTeam(2), fill / 2);
+    if (!this.teamed) for (let i = 0; crew.length < fill; i++) add(i, 0);
+    else if (fill)
+      for (let i = 0; crew.length < MAX_PLAYERS; i++) {
+        const team = inTeam(1) > inTeam(2) ? 2 : 1;
+        if (inTeam(team) >= want) break;
+        add(i, team);
+      }
+    if (this.teamed) for (const c of crew) c.color = TEAMS[c.team - 1].color;
+    return crew;
   }
 
   /** The cars in the order of the start grid. */
@@ -152,7 +177,7 @@ export class Room {
     this.brains.clear();
     const [lo, hi] = BOT_PACE[level];
     this.roster.forEach((r, i) => {
-      const car = addCar(this.world, r.id, i, this.roster.length, r.bot ? lo + Math.random() * (hi - lo) : 1);
+      const car = addCar(this.world, r.id, i, this.roster.length, r.bot ? lo + Math.random() * (hi - lo) : 1, r.team);
       car.bot = r.bot;
       if (r.bot) this.brains.set(r.id, makeBrain());
     });
@@ -271,19 +296,27 @@ export class Room {
     for (const p of this.online()) p.sendRaw(`{"t":"s","a":${p.ack},${rest}`, true);
   }
 
+  /** Points for the room's table. */
+  worth(c, place) {
+    const { ball } = this.world;
+    if (!ball) return POINTS[place] ?? 0;
+    const lead = (ball.score[0] - ball.score[1]) * (c.team === 1 ? 1 : -1);
+    return MATCH_POINTS[lead > 0 ? 'won' : lead < 0 ? 'lost' : 'draw'] + c.goals;
+  }
+
   finish() {
     const { world } = this;
     const rows = standings(world).map((c, i) => {
       const r = this.roster.find((x) => x.id === c.id);
       const player = this.players.get(c.id);
-      const pts = POINTS[i] ?? 0;
+      const pts = this.worth(c, i);
       if (player) player.score += pts;
       const record = !r.bot && !c.helped && world.mode !== 'bomb' && c.best ? this.office.records.add(world.track.id, r.name, c.best) : 0;
-      return { id: c.id, name: r.name, car: r.car, color: r.color, bot: r.bot, time: c.fin, out: c.out, best: c.best, pts, record };
+      return { id: c.id, name: r.name, car: r.car, color: r.color, bot: r.bot, time: c.fin, out: c.out, best: c.best, pts, record, team: r.team, goals: c.goals };
     });
     this.world = null;
     this.brains.clear();
-    this.cast({ t: 'results', mode: world.mode, track: world.track.id, rows, awards: this.tally.awards() });
+    this.cast({ t: 'results', mode: world.mode, track: world.track.id, rows, awards: this.tally.awards(), score: world.ball?.score });
     this.sync();
   }
 
@@ -296,8 +329,8 @@ export class Room {
 
   sync() {
     this.cast({
-      t: 'room', code: this.code, solo: this.solo, host: this.host, opts: this.opts, racing: this.racing,
-      players: [...this.players.values()].map(({ id, name, car, color, score, ws }) => ({ id, name, car, color, score, on: !!ws })),
+      t: 'room', code: this.code, solo: this.solo, host: this.host, opts: this.opts, teamed: this.teamed, racing: this.racing,
+      players: [...this.players.values()].map(({ id, name, car, color, score, team, ws }) => ({ id, name, car, color, score, team, on: !!ws })),
     });
   }
 

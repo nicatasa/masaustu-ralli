@@ -71,10 +71,21 @@ test('the polite driver is a person who bumped into nobody while the others did'
   assert.deepEqual(tally.awards(), [{ k: 'polite', id: 1, n: 0 }]);
 });
 
+test('football: the top scorer, and whoever helped the other side', () => {
+  const world = createWorld({ trackId: 'pitch', mode: 'ball' });
+  for (let i = 1; i <= 4; i++) addCar(world, i, i, 4, 1, i % 2 ? 1 : 2);
+  const tally = new Tally(world);
+  const goal = (id, own) => { world.events = [{ e: 'goal', id, team: 1, own }]; tally.see(); };
+  goal(1, false);
+  goal(1, false);
+  goal(2, true);
+  assert.deepEqual(tally.awards(), [{ k: 'goals', id: 1, n: 2 }, { k: 'own', id: 2, n: 1 }]);
+});
+
 test('every title has a name and a text', () => {
   for (const a of Object.values(AWARDS)) {
     assert.ok(a.name.length > 3);
     assert.equal(typeof a.text({ n: 3, to: 1 }), 'string');
   }
-  for (const k of ['fall', 'drift', 'climb', 'sniper', 'polite', 'coffee', 'crash', 'dizzy', 'bomb']) assert.ok(AWARDS[k], k);
+  for (const k of ['fall', 'drift', 'climb', 'sniper', 'polite', 'coffee', 'crash', 'dizzy', 'bomb', 'goals', 'own']) assert.ok(AWARDS[k], k);
 });

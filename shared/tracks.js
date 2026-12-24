@@ -39,6 +39,7 @@ export const PROPS = {
   duster: { hw: 58, hh: 25, h: 30 },
   pizza: { r: 150, h: 10 },
   sauce: { r: 34, h: 26 },
+  ruler: { hw: 112, hh: 15, h: 9 },
   fir: { r: 68, h: 190 },
   gift: { hw: 54, hh: 42, h: 44 },
   tangerine: { r: 24, h: 34 },
@@ -129,7 +130,7 @@ const DEFS = [
     id: 'pizza',
     name: 'Pizza qutusu',
     note: 'Qapalı meydan. Bomba rejimi burada oynanılır.',
-    w: 1900, h: 1300, width: 0, edge: 'wall', seed: 5, arena: true,
+    w: 1900, h: 1300, width: 0, edge: 'wall', seed: 5, arena: 'bomb',
     pts: [], pads: [], ramps: [], boxes: [], slicks: [], blocks: [], scatter: {},
     objects: [
       ['pizza', 950, 650, 0.3], ['sauce', 420, 380, 0], ['sauce', 1490, 930, 0], ['can', 1470, 350, 0], ['can', 430, 930, 0],
@@ -139,9 +140,23 @@ const DEFS = [
     slickSpots: [[660, 520], [1250, 760]],
     padSpots: [[300, 200, 0], [1600, 1100, Math.PI], [1720, 260, Math.PI / 2], [180, 1040, -Math.PI / 2]],
   },
+  {
+    id: 'pitch',
+    name: 'Kağız meydança',
+    note: 'Damalı vərəqdə futbol. Qapılar kağız səbətləridir.',
+    w: 1800, h: 1100, width: 0, edge: 'wall', seed: 6, arena: 'ball', zoom: 1.35,
+    goal: { half: 150, deep: 90 }, // half of the opening in the left and the right wall, and the space behind it
+    pts: [], pads: [], ramps: [], boxes: [], slicks: [], blocks: [], scatter: {},
+    // rulers across the corners, or the ball would get stuck there
+    objects: [['ruler', 72, 72, -Math.PI / 4], ['ruler', 1728, 72, Math.PI / 4], ['ruler', 72, 1028, Math.PI / 4], ['ruler', 1728, 1028, -Math.PI / 4]],
+    boxSpots: [[480, 210], [480, 890], [1320, 210], [1320, 890], [900, 250], [900, 850]],
+    slickSpots: [],
+    padSpots: [[900, 75, 0], [900, 1025, Math.PI]],
+  },
 ];
 
-export const TRACK_LIST = DEFS.map(({ id, name, note, arena = false }) => ({ id, name, note, arena }));
+/** arena: the only mode that is played there; circuits serve all the others. */
+export const TRACK_LIST = DEFS.map(({ id, name, note, arena = null }) => ({ id, name, note, arena }));
 
 export function makeRng(seed) {
   let s = seed >>> 0;
@@ -255,7 +270,7 @@ function build(def) {
     : def.boxes.flatMap((f) => lanes.map((l) => { const p = at(f, l * def.width); return { x: p.x, y: p.y }; }));
   const zone = (p, hl, hw) => ({ ...p, hl, hw, cos: Math.cos(p.a), sin: Math.sin(p.a) });
   return {
-    id: def.id, name: def.name, theme: def.theme ?? def.id, w: def.w, h: def.h, edge: def.edge, arena: !!def.arena, half: def.width / 2, grip: def.grip ?? 1,
+    id: def.id, name: def.name, theme: def.theme ?? def.id, w: def.w, h: def.h, edge: def.edge, arena: !!def.arena, half: def.width / 2, grip: def.grip ?? 1, zoom: def.zoom ?? 1, goal: def.goal ?? null,
     line, objects, boxes,
     solids: objects.filter((o) => !o.flat),
     pads: (def.arena ? def.padSpots.map(([x, y, a]) => ({ x, y, a })) : def.pads.map(([f, o]) => at(f, o))).map((p) => zone(p, 44, 30)),

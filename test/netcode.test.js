@@ -11,7 +11,7 @@ import { makeRng } from '../shared/tracks.js';
  * A real room and a real browser session joined by a simulated line, on a virtual clock.
  * delay(tick) = how long a message sent at that tick travels, in ticks. Order is kept, as in TCP.
  */
-function drive({ delay, seconds = 14, onTick = () => {} }) {
+function drive({ delay, seconds = 14, onTick = () => {}, opts = {}, crowd = 0 }) {
   const room = new Room('TEST', { records: new Records() });
   const down = [];
   const up = [];
@@ -19,11 +19,13 @@ function drive({ delay, seconds = 14, onTick = () => {} }) {
   const post = (line, data) => line.push({ at: Math.max(line.at(-1)?.at ?? 0, now + delay(now)), data });
   const player = { id: 1, name: 'Test', car: 0, color: 0, room: null, ws: {}, sendRaw: (text) => post(down, text), send: (m) => post(down, JSON.stringify(m)) };
   room.add(player);
-  room.setOpts({ fill: 0, items: false, laps: 5 });
+  for (let id = 2; id < 2 + crowd; id++) room.add({ id, name: '', car: 0, color: id, ws: {}, sendRaw() {}, send() {} }); // they stand still
+  room.setOpts({ fill: 0, items: false, laps: 5, ...opts });
   const rng = makeRng(3);
   const brain = makeBrain(rng);
   const jumps = [];
   const fixes = [];
+  const balls = [];
   let race = null;
   let before = null;
   room.start();
@@ -42,16 +44,25 @@ function drive({ delay, seconds = 14, onTick = () => {} }) {
     if (before && race.world.time > 0) {
       jumps.push(Math.hypot(p.x - before.x - p.vx * DT, p.y - before.y - p.vy * DT));
       fixes.push(race.fix);
+      if (race.world.ball) balls.push(race.fixBall);
     }
     before = p;
   }
-  return { room, race, player, jump: Math.max(...jumps), fix: Math.max(...fixes) };
+  return { room, race, player, jump: Math.max(...jumps), fix: Math.max(...fixes), balls };
 }
 
 const stall = (every, length) => (t) => 2 + (t % every < length ? length - (t % every) : 0);
 
 test('steady line: prediction matches the server', () => {
   assert.ok(drive({ delay: () => 2 }).fix < 1);
+});
+
+test('the ball flies at once when I hit it, just as the server sees it', () => {
+  const r = drive({ delay: () => 3, opts: { mode: 'ball' }, crowd: 1, seconds: 40 });
+  assert.ok(r.room.world.ball.score[0] > 0, 'no goal in 40 s without a rival');
+  // a goal moves everything back to the middle, that is no mistake of the prediction
+  const wrong = r.balls.filter((d) => d > 12).length;
+  assert.ok(wrong < r.balls.length * 0.01, `${wrong} of ${r.balls.length} frames corrected the ball by more than 12`);
 });
 
 test('a 200 ms pause does not throw the own car around', () => {

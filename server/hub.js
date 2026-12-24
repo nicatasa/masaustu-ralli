@@ -182,6 +182,12 @@ export class Hub {
           this.announce();
         }
         break;
+      case 'team':
+        if (room && int(msg.i, 1, 2) !== null) {
+          player.team = msg.i; // counts from the next start
+          room.sync();
+        }
+        break;
       case 'start':
         if (room?.host === player.id) {
           const problem = room.start();

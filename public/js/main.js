@@ -1,4 +1,5 @@
 /** Ties everything together: screens, the socket and the frame loop. */
+import { MATCH } from '../../shared/ball.js';
 import { CARS, COLORS, PHRASES, festive, nth } from '../../shared/catalog.js';
 import { GAS, ITEM } from '../../shared/sim.js';
 import { TRACK_LIST, getTrack } from '../../shared/tracks.js';
@@ -49,7 +50,7 @@ function screen(name) {
 
 function backdrop(trackId) {
   if (demo?.world.track.id === trackId) return;
-  demo = new Demo(trackId, TRACK_LIST.find((t) => t.id === trackId).arena);
+  demo = new Demo(trackId, TRACK_LIST.find((t) => t.id === trackId).arena ?? 'race');
   if (!race) view.setTrack(getTrack(trackId));
 }
 
@@ -103,9 +104,11 @@ const net = new Net({
       race = new Race(m, me.id, net.send, readInput);
       view.setTrack(race.world.track);
       meter = new Meter();
-      resetHud();
+      resetHud(race);
       counted = 99;
       lapShown = 0;
+      rested = 0;
+      golden = false;
       document.body.classList.toggle('solo', !!m.solo);
       document.body.classList.toggle('unarmed', !m.items);
       if (m.solo) showTargets(race.ghosts, me.name);
@@ -138,7 +141,8 @@ const net = new Net({
       }
       screen('lobby');
       showResults(m, me.id);
-      if (m.rows[0]?.id === me.id) play('win');
+      const [a, b] = m.score ?? [];
+      if (m.score ? a !== b && m.rows.find((r) => r.id === me.id)?.team === (a > b ? 1 : 2) : m.rows[0]?.id === me.id) play('win');
     },
     err(m) {
       toast(m.m);
@@ -174,6 +178,8 @@ function leaveRoom() {
 
 let counted = 99;
 let lapShown = 0;
+let rested = 0; // football: seconds until the kick-off after a goal
+let golden = false;
 
 const nameOf = (id) => race.look.get(id)?.name ?? '';
 const carOf = (id) => race.world.cars.find((c) => c.id === id);
@@ -186,6 +192,14 @@ const near = (id) => {
 /** Things only the server decides. */
 function serverEvent(e) {
   const mine = e.id === me.id;
+  if (e.e === 'goal') {
+    const b = race.ball();
+    view.confetti(b.x, b.y, 46);
+    view.shake = 0.8;
+    play('goal');
+    banner(`${e.own ? 'Öz qapısına!' : 'QOL!'} ${nameOf(e.id)}`, 1900);
+    return;
+  }
   const c = carOf(e.id);
   if (!c) return;
   switch (e.e) {
@@ -238,6 +252,7 @@ function localEvent(e, session) {
   const c = session.world.cars.find((o) => o.id === e.id);
   if (e.e === 'hit' || e.e === 'bump') view.burst(c.x, c.y, 4, { size: 0.5, life: 0.25 });
   if (e.e === 'fall') view.burst(c.x, c.y, 6, {});
+  if (e.e === 'kick') return void (session === race && play('kick', e.p));
   if (session !== race || (e.id !== me.id && e.id2 !== me.id)) return;
   if (e.e === 'hit' || e.e === 'bump') {
     play(e.e, e.p);
@@ -257,6 +272,18 @@ function countdown() {
     play('go');
   }
   counted = Math.max(0, n);
+}
+
+/** Football: the whistle after the pause, and the last minute of a draw. */
+function matchMoments() {
+  const { ball, time } = race.world;
+  if (!ball) return;
+  if (rested > 0 && !ball.rest) play('whistle');
+  rested = ball.rest;
+  if (golden || time < MATCH || ball.score[0] !== ball.score[1]) return;
+  golden = true;
+  play('alarm');
+  banner('Qızıl qol! Vuran udur', 2200);
 }
 
 let fuseTick = 0;
@@ -315,10 +342,11 @@ function frame(now) {
     session.frame(Math.min(0.25, raw));
     for (const e of session.takeEvents()) localEvent(e, session);
     const { world } = session;
-    view.draw(session.poses(), { boxes: world.items ? world.boxes : [], ents: world.ents, ghosts: race ? race.shadows() : [], time: now / 1000 }, session.target(), dt);
+    view.draw(session.poses(), { boxes: world.items ? world.boxes : [], ents: world.ents, ghosts: race ? race.shadows() : [], ball: session.ball(), time: now / 1000 }, session.target(), dt);
   }
   if (race) {
     countdown();
+    matchMoments();
     raceSounds();
     if (frames % 6 === 0) updateHud(race);
     if (frames % 4 === 0) drawMap(race);
@@ -460,7 +488,7 @@ addEventListener('resize', () => {
 });
 
 buildColors((color) => changeProfile({ color }));
-buildLobby({ onOpt: (o) => net.send({ t: 'opts', ...o }), onSay: say });
+buildLobby({ onOpt: (o) => net.send({ t: 'opts', ...o }), onSay: say, onTeam: (i) => net.send({ t: 'team', i }) });
 buildHelp();
 $('name').value = me.name;
 markColor(me.color);

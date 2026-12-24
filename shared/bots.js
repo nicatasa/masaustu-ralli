@@ -1,12 +1,20 @@
 /** Computer drivers. They only produce inputs, so they obey the same rules as people. */
+import { frozen } from './ball.js';
+import { CAR_R, clamp, touch } from './shapes.js';
 import { BRAKE, DRIFT, GAS, ITEM, USE, wrapAngle } from './sim.js';
 
 export const BOT_NAMES = ['Printer', 'Excel', 'Kofe aparatı', 'Kondisioner', 'VPN', 'Stajor', 'Mühasib', 'Lift', 'Wi-Fi', 'Şredder', 'Toplantı', 'Backup'];
 export const BOT_PACE = { easy: [0.8, 0.88], normal: [0.89, 0.97], hard: [0.97, 1.02] };
 
-const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+export const makeBrain = (rng = Math.random) => ({ lane: (rng() - 0.5) * 0.9, laneIn: 0, stuck: 0, back: 0, wait: 1 + rng() * 3, late: 0, rng });
 
-export const makeBrain = (rng = Math.random) => ({ lane: (rng() - 0.5) * 0.9, laneIn: 0, stuck: 0, back: 0, wait: 1 + rng() * 3, rng });
+/** Now and then another line on the road, or another corner of the goal. */
+function wander(brain, dt) {
+  brain.laneIn -= dt;
+  if (brain.laneIn > 0) return;
+  brain.lane = (brain.rng() - 0.5) * 0.95;
+  brain.laneIn = 2 + brain.rng() * 3;
+}
 
 function thinkUse(brain, c, dt) {
   if (!c.item) {
@@ -18,8 +26,8 @@ function thinkUse(brain, c, dt) {
 }
 
 /** Rubbing against a mug for a second means: back up, wheels turned the other way. */
-function unstick(brain, c, dt) {
-  brain.stuck = Math.hypot(c.vx, c.vy) < 45 ? brain.stuck + dt : 0;
+function unstick(brain, c, dt, gas) {
+  brain.stuck = gas && Math.hypot(c.vx, c.vy) < 45 ? brain.stuck + dt : 0;
   if (brain.stuck > 0.9) {
     brain.back = 0.6;
     brain.stuck = 0;
@@ -32,11 +40,7 @@ function race(world, c, brain, dt) {
   const { line, half } = world.track;
   const n = line.length;
   const speed = Math.hypot(c.vx, c.vy);
-  brain.laneIn -= dt;
-  if (brain.laneIn <= 0) {
-    brain.lane = (brain.rng() - 0.5) * 0.95;
-    brain.laneIn = 2 + brain.rng() * 3;
-  }
+  wander(brain, dt);
   const aim = line[(c.idx + 4 + Math.floor(speed / 75)) % n];
   let off = brain.lane * half;
   // steer around what lies on the road
@@ -79,12 +83,77 @@ function arena(world, c, brain) {
     const box = near(track.boxes.filter((_, i) => world.boxes[i] <= 0));
     if (box) ({ x: tx, y: ty } = box);
   }
+  return steerTo(c, tx, ty, track.solids);
+}
+
+/** One goes for the ball, the last one stays near the goal, the others wait for a pass. */
+function football(world, c, brain, dt) {
+  const { ball, track, cars } = world;
+  wander(brain, dt);
+  // nobody is equally quick at every kick-off, or one of them would be like the other
+  if (world.time < 0 || ball.rest > 0) brain.late = brain.rng() * 0.45;
+  else if (brain.late > 0) {
+    brain.late -= dt;
+    return { steer: 0, keys: 0 };
+  }
+  const side = c.team === 1 ? 1 : -1; // where we shoot
+  const [ours, theirs] = side > 0 ? [0, track.w] : [track.w, 0];
+  const mid = track.h / 2;
+  const { x: bx, y: by } = ahead(track, ball, 0.25);
+  const way = (o) => Math.hypot(bx - o.x, by - o.y) + Math.max(0, (o.x - bx) * side) * 1.2; // in front of the ball means a detour
+  const mates = cars.filter((o) => o.team === c.team && !o.out).sort((a, b) => way(a) - way(b));
+  const keeper = mates.slice(1).sort((a, b) => Math.abs(a.x - ours) - Math.abs(b.x - ours))[0];
+  if (c.id === mates[0].id) {
+    // from beside the goal the ball first has to come back in front of it
+    const beside = Math.abs(theirs - bx) < 170 && Math.abs(by - mid) > track.goal.half;
+    return strike(track, c, ball, beside ? theirs - side * 190 : theirs, mid + brain.lane * 170);
+  }
+  if (c.id === keeper?.id) {
+    const x = ours + side * clamp(Math.abs(bx - ours) * 0.35, 110, 420);
+    return wait(c, x, mid + clamp((by - mid) * 0.6, -170, 170));
+  }
+  return wait(c, clamp(bx - side * 280, 200, track.w - 200), mid + (by > mid ? -1 : 1) * 230);
+}
+
+const ahead = (track, ball, t) => ({ x: clamp(ball.x + ball.vx * t, 30, track.w - 30), y: clamp(ball.y + ball.vy * t, 30, track.h - 30) });
+
+const room = (track, x, y) => x > CAR_R && y > CAR_R && x < track.w - CAR_R && y < track.h - CAR_R && !track.solids.some((o) => touch(o, x, y, CAR_R));
+
+/** Get behind the ball and drive through it, so that it flies to x, y. */
+function strike(track, c, ball, x, y) {
+  const b = ahead(track, ball, Math.min(0.6, Math.hypot(ball.x - c.x, ball.y - c.y) / 700));
+  const g = Math.hypot(x - b.x, y - b.y) || 1;
+  const [ux, uy] = [(x - b.x) / g, (y - b.y) / g];
+  const [dx, dy] = [b.x - c.x, b.y - c.y];
+  const d = Math.hypot(dx, dy) || 1;
+  if (!room(track, b.x - ux * 48, b.y - uy * 48)) return steerTo(c, b.x, b.y); // at the edge any hit brings it back into play
+  const line = (dx * ux + dy * uy) / d; // 1: car, ball and goal are in one line
+  let back; // how far behind the ball to aim, and how far beside it
+  let wide = 0;
+  if (line > 0.97) back = -40;
+  else if (line > 0.25) back = Math.min(170, d * 0.55); // a curve that ends in the direction of the shot
+  else [back, wide] = [110, 105 * (Math.sign(ux * dy - uy * dx) || 1)];
+  const plan = steerTo(c, clamp(b.x - ux * back + uy * wide, 30, track.w - 30), clamp(b.y - uy * back - ux * wide, 30, track.h - 30));
+  // close to the ball only a slow car turns tightly enough, a fast one would circle around it for ever
+  if (d < 230 && Math.abs(plan.steer) === 1 && Math.hypot(c.vx, c.vy) > 170) plan.keys = BRAKE;
+  return plan;
+}
+
+/** Go there and stand still. */
+function wait(c, x, y) {
+  const d = Math.hypot(x - c.x, y - c.y);
+  const plan = steerTo(c, x, y);
+  if (d > 60 + Math.hypot(c.vx, c.vy) * 0.35) return plan;
+  return { ...plan, keys: d < 60 && Math.hypot(c.vx, c.vy) < 60 ? 0 : BRAKE };
+}
+
+function steerTo(c, tx, ty, around = []) {
   let ax = tx - c.x;
   let ay = ty - c.y;
   const len = Math.hypot(ax, ay) || 1;
   ax /= len;
   ay /= len;
-  for (const o of track.solids) {
+  for (const o of around) {
     const dx = c.x - o.x;
     const dy = c.y - o.y;
     const gap = Math.hypot(dx, dy) - (o.r ?? Math.max(o.hw, o.hh));
@@ -101,8 +170,8 @@ function arena(world, c, brain) {
 }
 
 export function botDrive(world, c, brain, dt) {
-  const plan = world.track.arena ? arena(world, c, brain) : race(world, c, brain, dt);
-  if (world.time > 0 && unstick(brain, c, dt)) {
+  const plan = world.ball ? football(world, c, brain, dt) : world.track.arena ? arena(world, c, brain) : race(world, c, brain, dt);
+  if (world.time > 0 && !frozen(world) && unstick(brain, c, dt, plan.keys & GAS)) {
     c.steer = -plan.steer;
     c.keys = BRAKE;
     return;

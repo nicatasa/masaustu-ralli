@@ -24,12 +24,21 @@ export const MODES = [
   { id: 'race', name: 'Yarış', note: 'Dövrələri birinci bitirin.' },
   { id: 'knock', name: 'Sonuncu çıxır', note: 'Hər 13 saniyədə sonuncu maşın oyundan çıxır.' },
   { id: 'bomb', name: 'Bomba', note: 'Bombanı toxunub ötürün. Sizdə partlasa, çıxırsınız.' },
+  { id: 'ball', name: 'Kağız top', note: 'Komanda ilə futbol, 3 dəqiqə. 5 qol vuran dərhal udur.', teams: true, what: 'Oyunu' },
+];
+
+/** color: which of COLORS the cars of the team wear. */
+export const TEAMS = [
+  { name: 'Qırmızılar', color: 0 },
+  { name: 'Göylər', color: 2 },
 ];
 
 export const PHRASES = ['Yol ver!', 'Bağışla!', 'Çata bilməzsən', 'Deadline yanır!', 'Call-dayam', 'Əla!', 'Ay aman!', 'Revanş?'];
 
 /** Titles after a race, counted by server/awards.js. */
 export const AWARDS = {
+  goals: { name: 'Bombardir', text: (a) => `${a.n} qol` },
+  own: { name: 'Öz qapısına', text: (a) => (a.n > 1 ? `${a.n} dəfə` : 'olur belə şeylər') },
   climb: { name: 'Geridən gələn', text: (a) => `${nth(a.n)} yerdən ${nth(a.to)} yerə` },
   fall: { name: 'Masadan ən çox düşən', text: (a) => `${a.n} dəfə` },
   sniper: { name: 'Ofis snayperi', text: (a) => `${a.n} dəqiq zərbə` },

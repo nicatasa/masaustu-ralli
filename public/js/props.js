@@ -698,6 +698,21 @@ export const PAINT = {
     ctx.fillText('həmkarlarınızdan', 0, 39);
     ctx.restore();
   },
+  ruler(ctx, o) {
+    box(ctx, o, o.h, '#ffd95a', 2);
+    onTop(ctx, o, o.h, () => {
+      ctx.strokeStyle = '#7a5a10';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      for (let i = 1; i < 44; i++) {
+        const x = -o.hw + (i / 44) * o.hw * 2;
+        ctx.moveTo(x, -o.hh);
+        ctx.lineTo(x, -o.hh + (i % 5 ? 6 : 12));
+      }
+      ctx.stroke();
+      rr(ctx, -o.hw + 5, o.hh - 6, o.hw * 2 - 10, 3, 1, 'rgba(255,255,255,.55)');
+    });
+  },
   note(ctx, o, rng) {
     const c = pick(rng, ['#ffe15a', '#ff9fc2', '#9be28a', '#8fd3ff', '#ffbe6b']);
     ctx.save();

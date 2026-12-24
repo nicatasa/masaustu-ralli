@@ -15,6 +15,7 @@ const THEMES = {
   board: { floor: '#7d8694', side: '#aab4c2', road: '#d3deec', edge: '#1f5fd0', dash: '#d8342b', curb: null, mark: 'rgba(31,95,208,.35)', ground: white },
   ny: { floor: '#141b30', side: '#a3262a', road: '#c9e3f1', edge: '#ffffff', dash: '#7fb2cf', curb: ['#e5352b', '#ffffff'], mark: 'rgba(31,95,160,.3)', ground: feast, snow: true, lights: ['#ffcf3f', '#ff5a4e', '#5ab4ff', '#58e08a'] },
   pizza: { floor: '#3b4256', side: '#a97838', ground: carton },
+  pitch: { floor: '#33415f', side: '#c0803a', ground: squared },
 };
 
 export const snowsOn = (t) => !!THEMES[t.theme].snow;
@@ -131,6 +132,93 @@ function carton(ctx, t) {
   ctx.fillText('NAHAR', 0, -262);
   ctx.fillText('FASİLƏSİ', 0, 340);
   ctx.restore();
+}
+
+/** A squared sheet; the lines of the pitch are drawn on it with a pen, not quite straight. */
+function squared(ctx, t) {
+  const [cx, cy] = [t.w / 2, t.h / 2];
+  ctx.fillStyle = '#fdfcf5';
+  ctx.fillRect(0, 0, t.w, t.h);
+  ctx.beginPath();
+  for (let x = 40; x < t.w; x += 40) { ctx.moveTo(x, 0); ctx.lineTo(x, t.h); }
+  for (let y = 30; y < t.h; y += 40) { ctx.moveTo(0, y); ctx.lineTo(t.w, y); }
+  ctx.strokeStyle = 'rgba(86,150,214,.34)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  const box = { d: 250, h: t.goal.half + 110 };
+  for (const [side, color, name] of [[-1, '#e5352b', 'QIRMIZILAR'], [1, '#1f6fe0', 'GÖYLƏR']]) {
+    const x = side < 0 ? 0 : t.w - box.d;
+    ctx.globalAlpha = 0.1;
+    ctx.fillStyle = color;
+    ctx.fillRect(x, cy - box.h, box.d, box.h * 2);
+    ctx.globalAlpha = 0.16;
+    ctx.save();
+    ctx.translate(cx + side * 380, cy);
+    ctx.rotate(side * Math.PI / 2);
+    ctx.font = "400 104px 'Paytone One', sans-serif";
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(name, 0, 0);
+    ctx.restore();
+    ctx.globalAlpha = 1;
+  }
+  const pen = (draw, width = 6) => {
+    for (const [dx, dy, a] of [[0, 0, 0.75], [1.6, -1.8, 0.35]]) {
+      ctx.save();
+      ctx.translate(dx, dy);
+      ctx.beginPath();
+      draw();
+      ctx.strokeStyle = `rgba(32,58,140,${a})`;
+      ctx.lineWidth = width;
+      ctx.stroke();
+      ctx.restore();
+    }
+  };
+  ctx.lineCap = 'round';
+  pen(() => { ctx.moveTo(cx - 2, 10); ctx.quadraticCurveTo(cx + 7, cy, cx - 1, t.h - 10); });
+  pen(() => ctx.ellipse(cx, cy, 150, 146, 0.4, 0.12, Math.PI * 2 + 0.26));
+  pen(() => ctx.arc(cx, cy, 6, 0, 6.3), 9);
+  for (const [x, s] of [[0, 1], [t.w, -1]]) {
+    pen(() => { ctx.moveTo(x, cy - box.h - 3); ctx.lineTo(x + s * box.d, cy - box.h + 4); ctx.lineTo(x + s * (box.d + 5), cy + box.h); ctx.lineTo(x, cy + box.h - 5); });
+    pen(() => ctx.arc(x + s * 170, cy, 5, 0, 6.3), 8);
+    pen(() => ctx.arc(x + s * 170, cy, 120, s > 0 ? -0.84 : Math.PI - 0.84, s > 0 ? 0.84 : Math.PI + 0.84));
+  }
+  ctx.lineCap = 'butt';
+}
+
+/** The goals are wire baskets for waste paper, lying on their side. */
+function baskets(ctx, t) {
+  const { half, deep } = t.goal;
+  const mid = t.h / 2;
+  for (const [x, s, color] of [[0, -1, '#e5352b'], [t.w, 1, '#1f6fe0']]) {
+    const [back, low] = [x + s * deep, half - 20];
+    const shape = () => { ctx.beginPath(); ctx.moveTo(x - s * 9, mid - half); ctx.lineTo(back, mid - low); ctx.lineTo(back, mid + low); ctx.lineTo(x - s * 9, mid + half); ctx.closePath(); };
+    shadowed(ctx, 22, () => { shape(); ctx.fillStyle = '#1b2338'; ctx.fill(); });
+    ctx.save();
+    shape();
+    ctx.clip();
+    ctx.beginPath();
+    for (let i = -half * 2; i < half * 2; i += 17) { ctx.moveTo(x, mid + i); ctx.lineTo(back, mid + i + 60); ctx.moveTo(x, mid + i + 60); ctx.lineTo(back, mid + i); }
+    ctx.strokeStyle = 'rgba(190,205,235,.5)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+    shape();
+    ctx.strokeStyle = '#8f9dbd';
+    ctx.lineWidth = 6;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,.85)';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(x, mid - half);
+    ctx.lineTo(x, mid + half);
+    ctx.stroke();
+    for (const y of [mid - half, mid + half]) {
+      shadowed(ctx, 16, () => disc(ctx, x, y, 13, color));
+      disc(ctx, x - 3, y - 4, 5, 'rgba(255,255,255,.55)');
+    }
+  }
 }
 
 /** Only the stretches around the tile: the browser draws sharp bends of the whole loop with stray lines in them. */
@@ -347,6 +435,7 @@ function border(ctx, t, th) {
     ctx.strokeStyle = 'rgba(255,255,255,.35)';
     ctx.lineWidth = 4;
     ctx.strokeRect(-4, -4, t.w + 8, t.h + 8);
+    if (t.goal) baskets(ctx, t);
   } else {
     // the front side of the table top: a clear "you will fall here"
     ctx.fillStyle = th.side;
@@ -484,6 +573,17 @@ export function drawOutline(ctx, t, w, h, color, under, thick = 5) {
     ctx.strokeStyle = color;
     ctx.stroke();
     for (const o of t.solids) if (o.r) disc(ctx, ...to(o.x, o.y), o.r * s, color);
+    if (t.goal) {
+      const [cx, cy] = to(t.w / 2, t.h / 2);
+      ctx.beginPath();
+      ctx.moveTo(cx, oy);
+      ctx.lineTo(cx, oy + t.h * s);
+      ctx.moveTo(cx + 170 * s, cy);
+      ctx.arc(cx, cy, 170 * s, 0, 6.29);
+      for (const x of [ox, ox + t.w * s]) ctx.rect(x - 5, cy - t.goal.half * s, 10, t.goal.half * 2 * s);
+      ctx.lineWidth = thick * 0.45;
+      ctx.stroke();
+    }
     return to;
   }
   for (const [c, lw] of [[under, thick + 4], [color, thick]]) {

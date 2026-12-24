@@ -12,6 +12,7 @@ const SKIDS = 420;
 const WARM_MS = 2; // time per frame for preparing car pictures ahead of need
 const PAINT_MS = 5; // time per frame for painting a new track
 const PUFFS = { high: 110, low: 40 };
+const PAPER = ['#ffc21f', '#ffffff', '#e5352b', '#1f6fe0', '#17a35b']; // confetti
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -58,7 +59,8 @@ export class View {
     this.canvas.width = Math.round(w * fit);
     this.canvas.height = Math.round(h * fit);
     // rounded so that small window changes do not repaint the whole track
-    const scale = Math.round(Math.sqrt((this.canvas.width * this.canvas.height) / VIEW_AREA) * 50) / 50;
+    const area = VIEW_AREA * (this.track?.zoom ?? 1) ** 2;
+    const scale = Math.round(Math.sqrt((this.canvas.width * this.canvas.height) / area) * 50) / 50;
     if (scale === this.scale) return;
     this.scale = scale;
     this.cars = new CarSprites(scale);
@@ -69,6 +71,13 @@ export class View {
     this.band = itemCanvas(ITEM.band, 50 * scale);
     this.dust = puffSprite('rgba(255,255,255,.75)', scale);
     this.fire = puffSprite('rgba(255,170,40,.95)', scale);
+    this.paper = PAPER.map((color) => {
+      const c = makeCanvas(9 * scale, 6 * scale);
+      const g = c.getContext('2d');
+      g.fillStyle = color;
+      g.fillRect(0, 0, c.width, c.height);
+      return c;
+    });
     this.tags.clear();
     if (!this.track) return;
     if (!this.old || !this.baked.left) this.old = this.baked;
@@ -91,8 +100,9 @@ export class View {
     this.cam.set = false;
     if (this.track === track) return;
     this.track = track;
-    this.old = null;
-    this.baked = bakeTrack(track, this.scale);
+    this.old = this.baked = null;
+    this.fit(); // a small arena is seen from further away
+    this.baked ??= bakeTrack(track, this.scale);
   }
 
   /* ---------- effects ---------- */
@@ -108,6 +118,10 @@ export class View {
       const v = (0.3 + Math.random() * 0.7) * (o.speed ?? 160);
       this.puff(x, y, { vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: Math.random() * 120, life: 0.4 + Math.random() * 0.5, ...o });
     }
+  }
+
+  confetti(x, y, n) {
+    for (let i = 0; i < n; i++) this.burst(x, y, 1, { speed: 420, kind: 'paper', look: i % PAPER.length, vz: 130 + Math.random() * 190, life: 0.9 + Math.random() * 0.8, size: 0.8 + Math.random() * 0.7 });
   }
 
   skid(p) {
@@ -145,6 +159,7 @@ export class View {
       f.x += f.vx * dt;
       f.y += f.vy * dt;
       f.z = Math.max(0, f.z + f.vz * dt);
+      if (f.kind === 'paper') f.vz -= 260 * dt;
     }
     if (this.puffs.length && this.puffs.some((f) => f.age >= f.life)) this.puffs = this.puffs.filter((f) => f.age < f.life);
     this.shake = Math.max(0, this.shake - dt * 3);
@@ -192,7 +207,7 @@ export class View {
 
   /**
    * poses: cars as they should appear now {id,x,y,z,a,vx,vy,name,model,color,me,say,...}
-   * scene: {boxes, ents, ghosts, time}
+   * scene: {boxes, ents, ghosts, ball, time}
    */
   draw(poses, scene, target, dt) {
     const { ctx, canvas, scale: s, baked } = this;
@@ -226,7 +241,15 @@ export class View {
     ctx.globalAlpha = 1;
     const shown = poses.filter((p) => !p.hidden && seen(p.x, p.y)).sort((a, b) => a.y - b.y);
     for (const p of shown) if (!p.fall) this.cars.drawShadow(ctx, p.a, X(p.x), Y(p.y), p.z);
-    for (const p of shown) this.drawCar(p, X, Y, scene);
+    let { ball } = scene;
+    for (const p of shown) {
+      if (ball && ball.y < p.y) {
+        this.extras.ball(pen, ball);
+        ball = null;
+      }
+      this.drawCar(p, X, Y, scene);
+    }
+    if (ball) this.extras.ball(pen, ball);
     for (const e of scene.ents)
       if (e.k === 'band' && seen(e.x, e.y)) {
         ctx.setTransform(1, 0, 0, 1, X(e.x), Y(e.y) - 8 * s);
@@ -236,6 +259,12 @@ export class View {
       }
     for (const f of this.puffs) {
       const t = f.age / f.life;
+      if (f.kind === 'paper') {
+        const bit = this.paper[f.look];
+        ctx.globalAlpha = Math.min(1, (1 - t) * 3);
+        ctx.drawImage(bit, X(f.x), Y(f.y) - f.z * K * s, bit.width * f.size, bit.height * f.size * Math.abs(Math.cos(f.age * 9 + f.look)));
+        continue;
+      }
       const img = f.kind === 'fire' ? this.fire : this.dust;
       const size = img.width * f.size * (0.6 + t);
       ctx.globalAlpha = (1 - t) * 0.7;

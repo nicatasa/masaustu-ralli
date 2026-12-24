@@ -1,6 +1,7 @@
 /** What is being played right now: a predicted online race, or bots behind the menu. */
 import { BOT_PACE, botDrive, makeBrain } from '../../shared/bots.js';
-import { CARS, COLORS } from '../../shared/catalog.js';
+import { newBall, kickOff } from '../../shared/ball.js';
+import { CARS, COLORS, TEAMS } from '../../shared/catalog.js';
 import { DT, addCar, createWorld, standings, stepWorld, unpackWorld, wrapAngle } from '../../shared/sim.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -15,13 +16,21 @@ class Session {
   constructor(world, roster, meId) {
     this.world = world;
     this.meId = meId;
-    this.look = new Map(roster.map((r) => [r.id, { name: r.name, model: r.car, color: COLORS[r.color], bot: r.bot, before: null, ex: 0, ey: 0, ea: 0, say: '', sayFor: 0 }]));
+    const fresh = () => ({ before: null, ex: 0, ey: 0, ea: 0, say: '', sayFor: 0 });
+    this.look = new Map(roster.map((r) => [r.id, { name: r.name, model: r.car, color: COLORS[r.color], bot: r.bot, ...fresh() }]));
+    if (world.ball) this.look.set(world.ball.id, { ...fresh(), roll: 0 });
     this.left = 0;
     this.local = [];
   }
 
+  /** Everything that is shown between two steps and corrected softly. */
+  get movers() {
+    const { cars, ball } = this.world;
+    return ball ? [...cars, ball] : cars;
+  }
+
   remember() {
-    for (const c of this.world.cars) {
+    for (const c of this.movers) {
       const l = this.look.get(c.id);
       l.before ??= {};
       l.before.x = c.x;
@@ -47,6 +56,8 @@ class Session {
       l.ea *= fade;
       l.sayFor -= dt;
     }
+    const { ball } = this.world;
+    if (ball) this.look.get(ball.id).roll += Math.hypot(ball.vx, ball.vy) * dt;
   }
 
   takeEvents() {
@@ -71,6 +82,13 @@ class Session {
     });
   }
 
+  /** The paper ball as it should appear now, null where nobody plays football. */
+  ball() {
+    const { ball } = this.world;
+    const l = ball && this.look.get(ball.id);
+    return ball && { ...this.place(ball, l), roll: l.roll };
+  }
+
   say(id, text) {
     const l = this.look.get(id);
     if (l) Object.assign(l, { say: text, sayFor: 2.6 });
@@ -79,12 +97,13 @@ class Session {
 
 /** Bots racing behind the menu; also a preview of the chosen track. */
 export class Demo extends Session {
-  constructor(trackId, arena) {
-    const world = createWorld({ trackId, mode: arena ? 'bomb' : 'race', laps: 999, items: true });
-    const roster = Array.from({ length: 6 }, (_, i) => ({ id: i + 1, name: '', car: i % CARS.length, color: i, bot: true }));
+  constructor(trackId, mode) {
+    const world = createWorld({ trackId, mode, laps: 999, items: true });
+    const team = (i) => (world.ball ? 1 + (i % 2) : 0);
+    const roster = Array.from({ length: 6 }, (_, i) => ({ id: i + 1, name: '', car: i % CARS.length, color: TEAMS[team(i) - 1]?.color ?? i, bot: true }));
     super(world, roster, 0);
     this.brains = roster.map((r, i) => {
-      addCar(world, r.id, i, roster.length, lerp(...BOT_PACE.normal, Math.random())).bot = true;
+      addCar(world, r.id, i, roster.length, lerp(...BOT_PACE.normal, Math.random()), team(i)).bot = true;
       return makeBrain();
     });
     world.time = -0.5;
@@ -95,6 +114,10 @@ export class Demo extends Session {
     if (world.over) {
       for (const c of world.cars) c.out = 0;
       Object.assign(world, { over: false });
+      if (world.ball) {
+        Object.assign(world, { time: 0, ball: newBall(world.track) });
+        kickOff(world);
+      }
     }
     world.cars.forEach((c, i) => botDrive(world, c, this.brains[i], DT));
     stepWorld(world);
@@ -108,7 +131,7 @@ export class Demo extends Session {
 export class Race extends Session {
   constructor(msg, meId, send, readInput) {
     const world = createWorld({ trackId: msg.track, mode: msg.mode, laps: msg.laps, items: msg.items, authority: false });
-    msg.roster.forEach((r, i) => addCar(world, r.id, i, msg.roster.length));
+    msg.roster.forEach((r, i) => addCar(world, r.id, i, msg.roster.length, 1, r.team));
     super(world, msg.roster, meId);
     unpackWorld(world, msg.snap);
     this.msg = msg;
@@ -121,6 +144,7 @@ export class Race extends Session {
     this.incoming = null;
     this.stale = 0;
     this.fix = 0; // size of the last correction, for the network read-out
+    this.fixBall = 0;
   }
 
   get me() {
@@ -168,7 +192,7 @@ export class Race extends Session {
   reconcile(s) {
     this.stale = 0;
     const { world } = this;
-    const seen = new Map(world.cars.map((c) => [c.id, this.place(c, this.look.get(c.id))]));
+    const seen = new Map(this.movers.map((c) => [c.id, this.place(c, this.look.get(c.id))]));
     const ahead = this.driving ? null : world.tick;
     unpackWorld(world, s);
     this.remember();
@@ -186,7 +210,7 @@ export class Race extends Session {
       }
     }
     world.events.length = 0;
-    for (const c of world.cars) {
+    for (const c of this.movers) {
       const l = this.look.get(c.id);
       const old = seen.get(c.id);
       l.ex = l.ey = l.ea = 0;
@@ -194,6 +218,7 @@ export class Race extends Session {
       const [dx, dy] = [old.x - now.x, old.y - now.y];
       const d = Math.hypot(dx, dy);
       if (c.id === this.meId) this.fix = d;
+      if (c === world.ball) this.fixBall = d;
       if (d > SNAP_DISTANCE) continue;
       l.ex = dx;
       l.ey = dy;
@@ -225,6 +250,12 @@ export class Race extends Session {
 
   target() {
     const poses = this.poses();
+    if (this.world.ball) {
+      // seen from between my car and the ball
+      const b = this.ball();
+      const mine = poses.find((p) => p.id === this.meId) ?? b;
+      return { x: lerp(mine.x, b.x, 0.35), y: lerp(mine.y, b.y, 0.35), vx: 0, vy: 0 };
+    }
     if (this.me && !this.me.out) return poses.find((p) => p.id === this.meId);
     const pick = poses.find((p) => p.id === this.watchId && !p.hidden);
     if (pick) return pick;

@@ -6,6 +6,7 @@ import { WebSocket } from 'ws';
 import { cleanName } from '../server/hub.js';
 import { resolveFile, startServer } from '../server/index.js';
 import { Records } from '../server/records.js';
+import { addCar, createWorld, unpackWorld } from '../shared/sim.js';
 
 let app;
 before(async () => (app = await startServer(0, null)));
@@ -61,11 +62,17 @@ test('two people race: the driver moves, the watcher sees it, input is acknowled
   let seq = 0;
   const timer = setInterval(() => a.ws.send(JSON.stringify([++seq, 0, 1])), 1000 / 60);
   const id = a.last.welcome.id;
-  const x0 = race.snap.c.find((c) => c[0] === id);
+  const place = (snap) => {
+    const w = createWorld({ trackId: race.track, authority: false });
+    const car = addCar(w, id, 0, 1);
+    unpackWorld(w, snap);
+    return car;
+  };
+  const before = place(race.snap);
   const s = await b.wait('s', (m) => m.tm > 1.2);
   clearInterval(timer);
-  const x1 = s.c.find((c) => c[0] === id);
-  assert.ok(Math.hypot(x1[6] - x0[6], x1[7] - x0[7]) > 100, 'car did not move');
+  const after = place(s);
+  assert.ok(Math.hypot(after.x - before.x, after.y - before.y) > 100, 'car did not move');
   assert.ok(a.last.s.a > 60);
 
   // reload in the middle of a race: same person, same car

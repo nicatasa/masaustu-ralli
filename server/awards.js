@@ -8,6 +8,8 @@ const HARD_HIT = 0.3;
 
 /** Rare ones first; min: once is no achievement. */
 const COUNTED = [
+  ['goals', 2],
+  ['own', 1],
   ['fall', 2],
   ['sniper', 2],
   ['dizzy', 3],
@@ -35,6 +37,7 @@ export class Tally {
     for (const e of world.events) {
       if (e.e === 'turbo') this.add(e.id, 'drift');
       else if (e.e === 'fall') this.add(e.id, 'fall');
+      else if (e.e === 'goal') this.add(e.id, e.own ? 'own' : 'goals');
       else if (e.e === 'hit' && e.p > HARD_HIT) this.add(e.id, 'crash');
       else if (e.e === 'use' && e.i === ITEM.coffee) this.add(e.id, 'coffee');
       else if (e.e === 'bump') for (const id of [e.id, e.id2]) this.add(id, 'bump');
@@ -46,7 +49,7 @@ export class Tally {
         this.holder = e.id;
       } else if (e.e === 'out') this.holder = 0;
     }
-    if (world.time > SETTLED && world.tick % 30 === 0 && world.mode !== 'bomb')
+    if (world.time > SETTLED && world.tick % 30 === 0 && !world.track.arena)
       standings(world).forEach((c, i) => {
         const n = this.counts.get(c.id);
         if (!c.fin && !c.out) n.worst = Math.max(n.worst, i + 1);
@@ -75,7 +78,7 @@ export class Tally {
     // only somebody who really drove: the last one may have been away
     const gentle = cars.slice(0, -1).filter((c) => !c.bot).sort((a, b) => of(a).bump - of(b).bump)[0];
     const usual = cars.reduce((sum, c) => sum + of(c).bump, 0) / cars.length;
-    if (gentle && usual >= 3 && of(gentle).bump <= 2 && usual > of(gentle).bump * 2) give('polite', gentle, of(gentle).bump);
+    if (gentle && !this.world.ball && usual >= 3 && of(gentle).bump <= 2 && usual > of(gentle).bump * 2) give('polite', gentle, of(gentle).bump);
     return list;
   }
 }
