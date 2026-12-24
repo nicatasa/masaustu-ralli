@@ -75,7 +75,9 @@ npm ci --omit=dev
 pm2 restart ecosystem.config.cjs --update-env
 ```
 
-Restart gedən yarışları və açıq otaqları bağlayır. Rekordlar `data/records.json` faylında qalır, `data` qovluğunu silməyin.
+Restart gedən yarışları və açıq otaqları bağlayır. Rekordlar, günün yarışı və həftənin cədvəli `data` qovluğunda qalır, onu silməyin.
+
+Günün yarışı və həftə serverin saatı ilə gecə yarısı dəyişir. Saat qurşağını `timedatectl` göstərir, `sudo timedatectl set-timezone Asia/Baku` dəyişir. Ondan sonra oyunu restart edin.
 
 ## Başqa port
 

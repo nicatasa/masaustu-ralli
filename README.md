@@ -2,19 +2,28 @@
 
 Ofis masasının üstündə balaca oyuncaq maşınlarla çoxnəfərlik yarış. Brauzerdə açılır, qeydiyyat və yükləmə yoxdur: bir nəfər serveri işə salır, qalanlar linklə qoşulur.
 
-![Ana səhifə: maşın və rəng seçimi, açıq otaqlar](docs/images/home.jpg)
+![Ana səhifə: maşın və rəng seçimi, günün yarışı, açıq otaqlar](docs/images/home.jpg)
 
 - **12 nəfərə qədər** bir otaqda, boş yerləri botlar tutur, tək də oynamaq olar
-- **3 rejim, 4 trek və 1 meydan**, 6 maşın, 5 silah, driftlə sürətlənmə
-- **Zəif kompüterdə də axıcıdır**: 3D yoxdur, bütün oyun təxminən 300 KB-dır
+- **5 rejim**: yarış, sonuncu çıxır, bomba, kağız topla futbol və kubok. İstəsəniz, şöbə şöbəyə qarşı
+- **5 trek və 2 meydan**, üstəlik özünüzün çəkdiyi yol, 6 maşın, 7 silah, driftlə sürətlənmə
+- **Günün yarışı və həftənin çempionu**: rəqabət yarışlar arasında da davam edir
+- **Böyük ekran**: yarış iclas otağının televizorunda gedir, telefonlar pult olur
+- **Zəif kompüterdə də axıcıdır**: 3D yoxdur, bütün oyun təxminən 440 KB-dır
 - **Yeganə asılılıq `ws`**: verilənlər bazası və build addımı yoxdur
 
 | | |
 | --- | --- |
-| ![Müdirin masası](docs/images/desk.jpg) | ![Çay süfrəsi](docs/images/tea.jpg) |
-| Müdirin masası | Çay süfrəsi |
-| ![Server otağı](docs/images/server.jpg) | ![Pizza qutusu, Bomba rejimi](docs/images/bomb.jpg) |
-| Server otağı | Pizza qutusu, Bomba rejimi |
+| ![Müdirin masası, yola pişik pəncəsi vurur](docs/images/desk.jpg) | ![Çay süfrəsi, telefona zəng gəlir](docs/images/tea.jpg) |
+| Müdirin masası: pişik də oynayır | Çay süfrəsi: müdir zəng edir |
+| ![Server otağı](docs/images/server.jpg) | ![Yeni il masası, buzlu yol](docs/images/ny.jpg) |
+| Server otağı | Yeni il masası: yol buzludur |
+| ![Pizza qutusu, Bomba rejimi](docs/images/bomb.jpg) | ![Kağız topla futbol](docs/images/ball.jpg) |
+| Bomba | Kağız top |
+| ![Kubokun sonu, kitablardan pyedestal](docs/images/podium.jpg) | ![Yol çəkmək pəncərəsi](docs/images/draw.jpg) |
+| Kubokun sonu | Öz trekinizi çəkin |
+| ![Televizorda bütün trek və QR kod](docs/images/tv.jpg) | ![Saxta hesabat cədvəli](docs/images/boss.jpg) |
+| Böyük ekran | Müdir gələndə |
 
 ## Başlamaq
 
@@ -56,6 +65,8 @@ New-NetFirewallRule -DisplayName "Masaustu Ralli" -Direction Inbound -Protocol T
 | `R` | yola qayıt |
 | `1`-`8` | tez söz at |
 | `M`, `H` | səs, kömək |
+| `Esc` | müdir gəlir: ekrana hesabat cədvəli çıxır, maşını bot sürür. Yenə `Esc` basanda sükan sizdədir |
+| `Y` | günün yarışını yenidən başlat |
 
 Döngədə drift düyməsini saxlayın. Maşının ətrafındakı halqa sarı və ya qırmızı olanda buraxsanız, sürət alırsınız.
 
@@ -66,6 +77,20 @@ Telefonda ekran düymələri var, qaz avtomatikdir. Gamepad dəstəyi də var, a
 - **Yarış**: 2, 3 və ya 5 dövrəni birinci bitirən qalibdir. Ondan sonra qalanların finişə çatmaq üçün 25 saniyəsi var.
 - **Sonuncu çıxır**: ilk 25 saniyədən sonra hər 13 saniyədə sonuncu maşın oyundan çıxır.
 - **Bomba**: bombanı toxunub başqasına ötürün, 20 saniyəyə partlayır. Axıra qalan udur.
+- **Kağız top**: iki komandanın futbolu, 3 dəqiqə. 5 qol vuran dərhal udur. Heç-heçə olanda bir dəqiqə də oynanılır, ilk qol həll edir.
+- **Kubok**: dörd trek dalbadal, xallar toplanır. Birinci treki siz seçirsiniz, qalanını püşk. Sonda ilk üç yer kitablardan yığılmış pyedestala qalxır.
+
+Lobbidə üç əlavəni açıb bağlamaq olar:
+
+- **Silahlar**: bağlı olanda yolda qutu olmur.
+- **Komanda**: iki tərəf yarışır, hər kəsin xalı öz komandasına yazılır. Şöbələrin adını özünüz verirsiniz. Kağız top həmişə komandalıdır.
+- **Canlı masa**: pişik yola pəncə vurur, zəng gələn telefon titrəyib maşınları itələyir. Pəncənin düşəcəyi yeri qırmızı halqa əvvəlcədən göstərir.
+
+### Treklər
+
+Müdirin masası, Çay süfrəsi, Server otağı, İclas lövhəsi və Yeni il masası. Sonuncuda yol buzludur: maşın gec dayanır, döngədə çox sürüşür.
+
+"Öz trekimiz" kartında yolu siçanla və ya barmaqla özünüz çəkirsiniz. Start xəttini, qutuları və əşyaları oyun düzür. Çəkdiyiniz yolda dövrə rekordu yazılmır.
 
 ### Silahlar
 
@@ -76,8 +101,27 @@ Telefonda ekran düymələri var, qaz avtomatikdir. Gamepad dəstəyi də var, a
 | Rezin | irəli atılır, öndəki maşını izləyir |
 | Qovluq | bir zərbəni saxlayır |
 | Deadline | sizdən öndə olan hamını yavaşladır |
+| Toplantı dəvəti | öndəki maşını 2 saniyə dayandırır |
+| Reply all | öndəki maşınla yerinizi dəyişir |
 
-Xallar otaqda yarışdan yarışa yığılır. Ən yaxşı dövrələr `data/records.json` faylında qalır və ana səhifədə "Ofis rekordları" kimi görünür.
+Yarışda geridə qalanlara daha güclü silahlar düşür. Meydanda "öndəki" yoxdur: bombada dəvət ən yaxın, Reply all isə ən uzaq maşına gedir, futbolda hər ikisi topa ən yaxın olan rəqibə.
+
+### Böyük ekran
+
+1. Televizora qoşulmuş kompüterdə oyunu açın, "Böyük ekran" düyməsini basın.
+2. Telefonun kamerasını ekrandakı QR koda tutun, telefon pult olacaq. Telefon ofisin Wi-Fi şəbəkəsində olmalıdır.
+3. Yarışı birinci qoşulan adam öz telefonundan başladır.
+
+Televizordakı kompüterdə ekran qoruyucusunu və yuxu rejimini söndürün, oyun ekranı özü açıq saxlaya bilmir.
+
+### Hər gün və hər həftə
+
+- **Günün yarışı**: hər gün hamıya eyni trek və eyni maşın, silahsız 2 dövrə. İstədiyiniz vaxt təkbaşına sürürsünüz, yanınızda həmkarların ən yaxşı cəhdləri yarı şəffaf maşın kimi gedir.
+- **Həftənin çempionu**: bazar ertəsindən bazar gününə qədər ən azı iki nəfərin sürdüyü yarışların xalları toplanır. Birinci olan növbəti həftə maşınında tac gəzdirir.
+- **Mükafatlar**: hər yarışdan sonra "Drift ustası", "Masadan ən çox düşən", "Ən nəzakətli sürücü" kimi adlar verilir.
+- **Rekordlar**: hər trekin ən yaxşı dövrələri.
+
+Bunlar `data` qovluğundakı `records.json`, `daily.json` və `week.json` fayllarında qalır. Hesab yoxdur, insanlar adla tanınır, ona görə hər dəfə eyni adla girin.
 
 ## Necə işləyir
 
@@ -87,7 +131,7 @@ Trek bir dəfə, hissə-hissə çəkilir: hər kadrda bir az, ona görə zəif k
 
 ```
 shared/   treklər, fizika və qaydalar, botlar (server və brauzer eyni kodu işlədir)
-server/   statik fayllar, otaqlar, simulyasiya, rekordlar
+server/   statik fayllar, otaqlar, simulyasiya, rekordlar, günün yarışı, həftənin cədvəli
 public/   interfeys, render, səs, idarəetmə
 test/     fizika, şəbəkə və server testləri
 docs/     deploy sənədi, şəkillər
@@ -95,7 +139,7 @@ docs/     deploy sənədi, şəkillər
 
 ### Yeni trek
 
-`shared/tracks.js` faylındakı `DEFS` siyahısına nöqtələr (`pts`), yolun eni və əşyaların siyahısı ilə yeni trek əlavə edin. Əşyaları oyun özü yoldan kənara düzür. Rəng və fon `public/js/bake.js` faylındakı `THEMES` obyektindədir. `npm test` yolun masadan çıxmadığını və botların finişə çatdığını yoxlayır; bunun üçün əlavə test yazmaq lazım deyil.
+`shared/tracks.js` faylındakı `DEFS` siyahısına nöqtələr (`pts`), yolun eni və əşyaların siyahısı ilə yeni trek əlavə edin. Əşyaları oyun özü yoldan kənara düzür. Rənglər `public/js/bake.js` faylındakı `THEMES` obyektindədir. `npm test` yolun masadan çıxmadığını və botların finişə çatdığını yoxlayır; bunun üçün əlavə test yazmaq lazım deyil.
 
 ## Oyun tutulursa
 

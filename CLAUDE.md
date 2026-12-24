@@ -25,7 +25,7 @@ Rooms live in memory, so every restart, including the ones from `npm run dev`, c
 
 ### One simulation, run on both sides
 
-`stepWorld` in `shared/sim.js` is the whole game in fixed steps of 1/60 s. The server runs it with authority. Every browser runs the same code with `authority: false` to predict movement, which skips what only the server may decide: lap progress, picking up and using items, item hits, the reset key, passing the bomb and the mode rules.
+`stepWorld` in `shared/sim.js` is the whole game in fixed steps of 1/60 s. The server runs it with authority. Every browser runs the same code with `authority: false` to predict movement, which skips what only the server may decide: lap progress, picking up and using items, item hits, the reset key, passing the bomb, goals, when the cat strikes or the phone rings, and the mode rules.
 
 The path of one input:
 
@@ -39,22 +39,25 @@ What this means for changes:
 - A new car field that affects movement must be added to the `RAW`, `TWO` or `FOUR` list next to `packWorld`. If it is missing, browsers predict with an old value and drift away from the server without any error. A test in `sim.test.js` names the missing field; one that only the server needs goes into `serverOnly` there. If the renderer needs the field, add it to `Session.poses` too.
 - `shared/` runs in Node and in the browser, so it cannot use Node or DOM APIs. Each side builds the track for itself from a seed and the results must match, so `shared/tracks.js` cannot use `Math.random`.
 - Events from `stepWorld` go one of two ways. The ones in `LOCAL_EVENTS` (`server/room.js`) are predicted by the browser, never sent, and handled by `localEvent` in `public/js/main.js`. All others are sent and handled by `serverEvent`.
+- Whatever puts a car somewhere else at once has to reach `Race.jump` in the browser, as `swap` does. Without it a jump of less than 260 units is shown as a slide across the table.
 - `server/hub.js` accepts key bits only as `int(keys, 0, 31)`. With a new bit, widen the range, or the server silently drops every input that contains it.
 
 ### Server
 
 `start.js` is the entry point, `index.js` serves files and starts the `Hub`, `hub.js` owns sockets, players, the room list and the clock, and `room.js` is one lobby with its race.
 
-- All state is in one process, which is why PM2 must stay at `instances: 1`. Only best laps are saved, in `data/records.json` (gitignored).
-- `Hub.run` is a single timer loop for all rooms. It stops when nobody is racing.
-- A player is identified by a token in the tab's `sessionStorage`. After a lost connection the seat is kept for 25 seconds while a bot drives the car (`takeOver`, `takeSeat`), and that car can no longer set a record in that race (`car.helped`).
+- All state is in one process, which is why PM2 must stay at `instances: 1`. What outlives a restart is the `office`, `{ records, daily, week }`: three `Store`s, each with a JSON file in `data/` (gitignored). People are known by their name there. The day and the week follow the local time of the server; tests set `now`.
+- `Hub.run` is a single timer loop for all rooms. It stops when no room is `busy`, which means racing or between two races of a cup.
+- `Room.start` decides who drives, `Room.begin(roster)` starts the race. A roster row holds what does not change during a race: name, car, colour (of the team, if there are teams), `team`, `crown`.
+- A room has `players` and `screens`. A screen is a television: it gets everything and drives nothing. `audience()` is both. A player with `pad` looks at the television and uses the phone as a controller.
+- A player is identified by a token in the tab's `sessionStorage`. After a lost connection the seat is kept for 25 seconds while a bot drives the car (`takeOver`, `takeSeat`). The same happens while the boss key hides the game (`away`, `Room.hide`). That car can no longer set a record in that race (`car.helped`), and gets no points for the week if the bot drove half of it (`car.led`).
 - Messages are `{ t: type, ... }`, except the input array above. Messages from clients are handled in `Hub.welcome` and `Hub.handle`, messages from the server in the `on` object in `public/js/main.js`. Nothing from a client is trusted: numbers go through `int()`, options are looked up in `shared/catalog.js`, bad values are ignored. A client message over 1 KB closes the connection.
 - `resolveFile` in `index.js` serves only `public/` and `shared/`, and only the extensions in `TYPES`. A new asset type returns 404 until it is listed there.
 
 ### Client
 
-- Browser modules import `../../shared/...`. The path works both as a URL and on disk, so the tests import client modules directly in Node. Keep `session.js`, `meter.js`, `bake.js` and `cars.js` free of DOM access at load time; the last two and `input.js` get a small fake page from their tests.
-- `main.js` connects the socket (`Net`), the session, the renderer (`View`) and the menus (`ui.js`). A session is either `Race`, online and predicted, or `Demo`, a local world with bots that runs behind the menu.
+- Browser modules import `../../shared/...`. The path works both as a URL and on disk, so the tests import client modules directly in Node. Keep `session.js`, `meter.js`, `director.js`, `qr.js`, `bake.js` and `cars.js` free of DOM access at load time; the last two and `input.js` get a small fake page from their tests.
+- `main.js` connects the socket (`Net`), the session, the renderer (`View`) and the menus (`ui.js`). A session is either `Race`, online and predicted, or `Demo`, a local world with bots that runs behind the menu. `document.body.dataset.screen` says which screen is shown, the classes of `body` say what kind of page this is: `tv`, `whole` (the television shows the entire track instead of following a car), `remote` (the phone is a controller), `solo` (race of the day), `unarmed` (no items). `arrange` in `main.js` sets the first three.
 - Apart from the fonts and `icon.svg` there are no asset files: all pictures and sounds are made in code. Expensive drawing happens once: `paintTiles` paints the track in tiles, a few milliseconds per frame, `CarSprites` keeps every car at 64 angles, name tags are cached canvases. A frame mostly copies these pictures, which keeps weak computers smooth, so paint new art into a cached canvas and not in every frame.
 - `paintTile` in `bake.js` paints the whole ground again for every tile and skips only what is far away. So everything in it must come out the same each time (random numbers only from the `rng` argument), and a prop that reaches further than its size, height and 80 units is cut off at a tile edge.
 - Pictures with a blurred shadow go through `softCanvas` in `paint.js`. Painted directly, several of them at once come out broken on some graphics cards.
@@ -67,20 +70,35 @@ These places have to agree with each other:
 
 | To add | Change |
 | --- | --- |
-| Track | `DEFS` in `shared/tracks.js`, `THEMES` in `public/js/bake.js`; with `edge: 'wall'` also the wall colour in `border` in `bake.js` |
-| Prop | `PROPS` in `shared/tracks.js`, a painter with the same key in `PAINT` in `public/js/props.js` |
-| Car | `CARS` in `shared/catalog.js` and `MODELS` in `public/js/cars.js`, matched by position |
-| Item | `ITEM`, `useItem` and `rollItem` in `shared/sim.js`; `ITEM_NAMES` and `ITEM_ART` in `public/js/icons.js`; `ITEM_HELP` in `public/js/ui.js`; the sound in `serverEvent` in `public/js/main.js` |
-| Mode | `MODES` in `shared/catalog.js`; `RULES` and `standings` in `shared/sim.js`; `Room.setOpts`, which ties bomb mode to the arena track; `updateHud` and `showResults` in `public/js/ui.js` |
-| Room option | a list in `shared/catalog.js`, `Room.setOpts`, `buildLobby` and `showRoom` in `public/js/ui.js` |
+| Track | `DEFS` in `shared/tracks.js`, `THEMES` in `public/js/bake.js` under the same id. An arena names the one mode that is played there (`arena: 'bomb'`), circuits serve all the others |
+| Prop | `PROPS` in `shared/tracks.js`, a painter with the same key in `PAINT` in `public/js/props.js`; `UPRIGHT` in `tracks.js` if there is text on it |
+| Car | `CARS` in `shared/catalog.js` and `MODELS` in `public/js/cars.js`, matched by position; `crown` in `MODELS` is where the crown sits |
+| Item | `ITEM`, `useItem` and `bagOf` in `shared/sim.js`; `ITEM_NAMES` and `ITEM_ART` in `public/js/icons.js`; `ITEM_HELP` in `public/js/ui.js`; the sound in `serverEvent` in `public/js/main.js` |
+| Mode | `MODES` in `shared/catalog.js` (`teams: true` if it is always two sides); `RULES` and `standings` in `shared/sim.js`; `Room.worth` for its points; `updateHud` and `showResults` in `public/js/ui.js` |
+| Room option | a list in `shared/catalog.js`, `Room.setOpts`, `buildLobby` and `showRoom` in `public/js/ui.js`. One that is only on or off: the default in `Room.opts`, `setOpts`, and `EXTRAS` in `ui.js` |
+| Title after a race | `AWARDS` in `shared/catalog.js`; `COUNTED` and `Tally.see` in `server/awards.js` |
 
 Props are scattered in one seeded sequence, so changing a track's `pts`, `width`, `seed` or `scatter` moves its other props as well.
 
+## Where a feature lives
+
+| Feature | Files |
+| --- | --- |
+| Race of the day | `server/daily.js` picks the track and the car and keeps the runs. `server/solo.js` is a `Room` for one driver and one run. The ghosts are `Race.shadows` in `session.js` |
+| Football | `shared/ball.js`, the track `pitch`, `football` in `shared/bots.js`. The ball is predicted like a car |
+| Cup | `server/cup.js`, `Room.rest` is the pause between two races; `showCup` and `showPause` in `ui.js`, `podium.js` |
+| Living table | `shared/alive.js`: the server only decides when something begins, the rest follows from the tick. Drawn by `Extras` in `scene.js` |
+| Drawn track | `shared/drawing.js` turns a hand-drawn loop into control points and says what is wrong with it. It travels as `opts.own` in every room message, so it has to stay small. The editor is `draw.js` |
+| Television | `tv.js` (its lobby), `director.js` (whom to follow), `qr.js`, `View.setWhole` |
+| Boss key | `boss.js`, `hideGame` in `main.js`, `Race.asleep` |
+| Champion of the week | `server/week.js`; `crownSpot` in `cars.js` |
+
 ## Tests
 
-- `netcode.test.js` connects a real `Room` to a real browser `Race` over a simulated slow line on a virtual clock. Run it after changes to `sim.js`, `session.js` or input handling. It drives one car without rivals or items, so prediction of those is not covered.
+- `netcode.test.js` connects a real `Room` to a real browser `Race` over a simulated slow line on a virtual clock. Run it after changes to `sim.js`, `session.js` or input handling. It drives one car. Rivals stand still, so prediction of their movement is not covered.
 - `sim.test.js` runs whole bot races with a seeded generator. New circuits in `DEFS` are tested automatically: the road stays on the desk, props stay off the road, bots reach the finish.
-- `server.test.js` starts a real server on a free port, without a records file.
+- `server.test.js` starts a real server on a free port, without files in `data/`.
+- `player.js` holds the helpers: people without a socket, a clock that plays a whole race at once (`playRoom`), visitors of a real server, and an `office()` that lives in memory. Most features have a test file of their own that uses them.
 - `bake.test.js`, `cars.test.js` and `input.test.js` run browser code against a small fake page. They check what is done and when, not how it looks: after changes to drawing or layout look at a real race, also in a narrow window and with touch emulation.
 
 ## Stutter reports
@@ -89,4 +107,4 @@ After every race the server logs whether hitches came from a player's computer, 
 
 ## Deploy
 
-PM2 on a Linux server over plain HTTP; the steps are in `docs/DEPLOY.md`. A restart ends all running races. Change the port in the local `ecosystem.config.cjs`, because every deploy overwrites the copy on the server. The `data/` folder on the server holds the records and must not be deleted.
+PM2 on a Linux server over plain HTTP; the steps are in `docs/DEPLOY.md`. A restart ends all running races. Change the port in the local `ecosystem.config.cjs`, because every deploy overwrites the copy on the server. The `data/` folder on the server holds the records, the race of the day and the table of the week and must not be deleted.
