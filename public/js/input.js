@@ -6,11 +6,20 @@ const KEYS = {
   Space: 'drift', ShiftLeft: 'use', ShiftRight: 'use', KeyE: 'use', Enter: 'use', KeyR: 'reset',
 };
 
-const down = new Set();
+/** What is pressed now (key or finger) and what it does. Two keys may do the same thing. */
+const held = new Map();
+/** Pressed since the last look, even if it is up again: a slow computer looks only a few times per second. */
+const tapped = new Set();
 const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '');
 let active = () => false;
 
 export const isTouch = matchMedia('(pointer: coarse)').matches;
+
+function press(by, action) {
+  if (!action) return;
+  held.set(by, action);
+  tapped.add(action);
+}
 
 export function initInput({ isActive, onKey }) {
   active = isActive;
@@ -20,26 +29,39 @@ export function initInput({ isActive, onKey }) {
     const k = KEYS[e.code];
     if (!k || !active()) return;
     e.preventDefault();
-    down.add(k);
+    press(e.code, k);
   });
-  addEventListener('keyup', (e) => down.delete(KEYS[e.code]));
-  addEventListener('blur', () => down.clear());
-  document.addEventListener('visibilitychange', () => document.hidden && down.clear());
-  for (const b of document.querySelectorAll('[data-hold]')) {
-    const k = b.dataset.hold;
-    b.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      b.setPointerCapture(e.pointerId);
-      down.add(k);
-    });
-    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(t, () => down.delete(k));
-    b.addEventListener('contextmenu', (e) => e.preventDefault());
-  }
+  addEventListener('keyup', (e) => {
+    // with both Shift keys down Windows tells nothing about the first one that comes up
+    const up = e.key === 'Shift' ? ['ShiftLeft', 'ShiftRight'] : [e.code];
+    // older versions of Firefox click the focused button when the space bar comes up
+    if (up.filter((code) => held.delete(code)).length) e.preventDefault();
+  });
+  addEventListener('blur', releaseAll);
+  document.addEventListener('visibilitychange', () => document.hidden && releaseAll());
+
+  // a thumb slides from one button to the next, and beside them it keeps the last one
+  const pads = document.querySelector('.touch');
+  const under = (e) => document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-hold]')?.dataset.hold;
+  pads.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    const k = under(e);
+    press(e.pointerId, k);
+    onKey(Object.keys(KEYS).find((code) => KEYS[code] === k));
+  });
+  pads.addEventListener('contextmenu', (e) => e.preventDefault());
+  addEventListener('pointermove', (e) => held.has(e.pointerId) && press(e.pointerId, under(e)));
+  for (const t of ['pointerup', 'pointercancel']) addEventListener(t, (e) => held.delete(e.pointerId));
 }
 
-export const releaseAll = () => down.clear();
+export function releaseAll() {
+  held.clear();
+  tapped.clear();
+}
 
 export function readInput() {
+  const down = new Set([...held.values(), ...tapped]);
+  tapped.clear();
   let steer = (down.has('right') ? 1 : 0) - (down.has('left') ? 1 : 0);
   let keys = (down.has('up') ? GAS : 0) | (down.has('down') ? BRAKE : 0) | (down.has('drift') ? DRIFT : 0) | (down.has('use') ? USE : 0) | (down.has('reset') ? RESET : 0);
   if (isTouch && !down.has('down')) keys |= GAS; // phones accelerate by themselves

@@ -1,6 +1,6 @@
-/** Paints a whole track once and cuts it into tiles. During the race a frame is only a few picture copies. */
+/** Paints a track once, tile by tile. During the race a frame is only a few picture copies. */
 import { makeRng } from '../../shared/tracks.js';
-import { K, blob, disc, makeCanvas, rr, shadowed } from './paint.js';
+import { K, blob, disc, makeCanvas, rr, shadowed, softCanvas } from './paint.js';
 import { PAINT } from './props.js';
 
 export const MARGIN = 110; // floor visible around the desk
@@ -104,20 +104,29 @@ function carton(ctx, t) {
   ctx.restore();
 }
 
-function roadPath(ctx, line) {
+/** Only the stretches around the tile: the browser draws sharp bends of the whole loop with stray lines in them. */
+function roadPath(ctx, line, near) {
   ctx.beginPath();
-  line.forEach((s, i) => (i ? ctx.lineTo(s.x, s.y) : ctx.moveTo(s.x, s.y)));
-  ctx.closePath();
+  let on = false;
+  for (let i = 0; i <= line.length + 1; i++) {
+    const p = line[i % line.length];
+    const here = near(p);
+    if (here) on ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y);
+    on = here;
+  }
 }
 
-function road(ctx, t, th) {
+function road(ctx, t, th, near) {
   const w = t.half * 2;
+  const stretch = (p) => near(p, t.half + 80);
+  if (!t.line.some(stretch)) return;
   ctx.lineJoin = 'round';
-  shadowed(ctx, 4, () => { roadPath(ctx, t.line); ctx.strokeStyle = th.road; ctx.lineWidth = w + 14; ctx.stroke(); });
+  shadowed(ctx, 4, () => { roadPath(ctx, t.line, stretch); ctx.strokeStyle = th.road; ctx.lineWidth = w + 14; ctx.stroke(); });
   if (th.curb) {
     // red and white kerbs on the inside of real bends only
     for (let i = 0; i < t.line.length; i++) {
       const a = t.line[i];
+      if (!stretch(a)) continue;
       const b = t.line[(i + 6) % t.line.length];
       const turn = Math.atan2(Math.sin(b.a - a.a), Math.cos(b.a - a.a));
       if (Math.abs(turn) < 0.36) continue;
@@ -133,16 +142,17 @@ function road(ctx, t, th) {
       ctx.stroke();
     }
   }
-  roadPath(ctx, t.line);
+  roadPath(ctx, t.line, stretch);
   ctx.strokeStyle = th.edge;
   ctx.lineWidth = w;
   ctx.stroke();
-  roadPath(ctx, t.line);
   ctx.strokeStyle = th.road;
   ctx.lineWidth = w - 9;
   ctx.stroke();
   ctx.setLineDash([34, 40]);
-  roadPath(ctx, t.line);
+  ctx.beginPath(); // the whole loop, or the dashes of two tiles would not meet
+  t.line.forEach((p) => ctx.lineTo(p.x, p.y));
+  ctx.closePath();
   ctx.strokeStyle = th.dash;
   ctx.globalAlpha = 0.55;
   ctx.lineWidth = 5;
@@ -250,17 +260,20 @@ function border(ctx, t) {
 const propRng = (o) => makeRng(Math.round(o.x * 7331 + o.y * 101));
 const reach = (o) => o.r ?? Math.hypot(o.hw, o.hh);
 
-/** Tall props also get their own cut-out, used to cover cars driving behind them. */
+/** Tall props also get their own cut-out, used to cover cars driving behind them. Painted when a car first gets there. */
 function cutout(o, scale) {
   const pad = reach(o) + 50;
   const up = o.h * K + 40;
-  const c = makeCanvas((pad * 2) * scale, (pad * 2 + up) * scale);
-  const ctx = c.getContext('2d');
-  ctx.scale(scale, scale);
-  ctx.translate(pad, pad + up);
-  ctx.shadowColor = 'transparent';
-  PAINT[o.t](noShadow(ctx), o, propRng(o));
-  return { o, img: c, x: o.x - pad, y: o.y - pad - up, w: pad * 2, h: pad * 2 + up };
+  let img = null;
+  const paint = () => {
+    const c = makeCanvas((pad * 2) * scale, (pad * 2 + up) * scale);
+    const ctx = c.getContext('2d');
+    ctx.scale(scale, scale);
+    ctx.translate(pad, pad + up);
+    PAINT[o.t](noShadow(ctx), o, propRng(o));
+    return c;
+  };
+  return { o, x: o.x - pad, y: o.y - pad - up, w: pad * 2, h: pad * 2 + up, get img() { return (img ??= paint()); } };
 }
 
 /** Same context, but shadow settings are ignored. */
@@ -269,20 +282,70 @@ function noShadow(ctx) {
   return ctx;
 }
 
-export function bakeTrack(t, scale) {
+/**
+ * The picture of a track, not painted yet. All of it at once would freeze a slow computer for seconds, so the view
+ * calls paintTiles in every frame until nothing is left. A smaller size of the finished picture `old` is copied from
+ * it, which costs almost nothing. A copy of a copy would be blurry, so that one is painted.
+ */
+export function bakeTrack(t, scale, old = null) {
+  const from = old && !old.left && !old.copy && old.scale > scale ? old : null;
+  const w = Math.ceil((t.w + MARGIN * 2) * scale);
+  const h = Math.ceil((t.h + MARGIN * 2) * scale);
+  const tiles = [];
+  for (let y = 0; y < h; y += TILE)
+    for (let x = 0; x < w; x += TILE) tiles.push({ x, y, w: Math.min(TILE, w - x), h: Math.min(TILE, h - y), img: null });
+  return { track: t, scale, w, h, floor: THEMES[t.id].floor, tiles, left: tiles.length, from, copy: !!from, covers: t.solids.filter((o) => o.h > TALL).map((o) => cutout(o, scale)) };
+}
+
+/** Paint missing tiles for `ms` milliseconds, at least one, beginning with the nearest to (x, y) of the picture. */
+export function paintTiles(baked, x, y, ms) {
+  const end = performance.now() + ms;
+  const far = (t) => Math.hypot(t.x + t.w / 2 - x, t.y + t.h / 2 - y);
+  while (baked.left) {
+    const tile = baked.tiles.filter((t) => !t.img).reduce((a, b) => (far(b) < far(a) ? b : a));
+    tile.img = baked.from ? copyTile(baked, tile) : softCanvas(tile.w, tile.h, (ctx) => paintTile(ctx, baked, tile), { alpha: false });
+    if (!--baked.left) baked.from = null; // give the memory back
+    if (performance.now() > end) return;
+  }
+}
+
+function copyTile({ from, scale }, { x, y, w, h }) {
+  const c = makeCanvas(w, h);
+  const ctx = c.getContext('2d', { alpha: false });
+  ctx.imageSmoothingQuality = 'high';
+  drawTiles(ctx, from, scale, x, y, w, h);
+  return c;
+}
+
+/** Copies a part of the picture, resized to `scale`. Always whole pixels, or seams would show between the tiles. */
+export function drawTiles(ctx, baked, scale, left, top, width, height) {
+  const r = scale / baked.scale;
+  for (const t of baked.tiles) {
+    const x = Math.round(t.x * r);
+    const y = Math.round(t.y * r);
+    const w = Math.round((t.x + t.w) * r) - x;
+    const h = Math.round((t.y + t.h) * r) - y;
+    if (t.img && x < left + width && y < top + height && x + w > left && y + h > top) ctx.drawImage(t.img, x - left, y - top, w, h);
+  }
+}
+
+/** Everything is painted for every tile again, except what surely stays outside of it. */
+function paintTile(ctx, { track: t, scale }, tile) {
   const th = THEMES[t.id];
-  const W = Math.ceil((t.w + MARGIN * 2) * scale);
-  const H = Math.ceil((t.h + MARGIN * 2) * scale);
-  const big = makeCanvas(W, H);
-  const ctx = big.getContext('2d', { alpha: false, willReadFrequently: true });
   const rng = makeRng(99);
+  const [x0, x1] = [tile.x, tile.x + tile.w].map((x) => x / scale - MARGIN);
+  const [y0, y1] = [tile.y, tile.y + tile.h].map((y) => y / scale - MARGIN);
+  const near = (p, pad) => p.x > x0 - pad && p.x < x1 + pad && p.y > y0 - pad && p.y < y1 + pad;
   ctx.fillStyle = th.floor;
-  ctx.fillRect(0, 0, W, H);
+  ctx.fillRect(0, 0, tile.w, tile.h);
+  ctx.translate(-tile.x, -tile.y);
   ctx.scale(scale, scale);
   ctx.translate(MARGIN, MARGIN);
-  ctx.fillStyle = 'rgba(255,255,255,.035)';
-  for (let i = -MARGIN; i < t.w + MARGIN; i += 60) ctx.fillRect(i, -MARGIN, 30, t.h + MARGIN * 2);
-  shadowed(ctx, 60, () => { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, t.w, t.h); });
+  if (x0 < 0 || y0 < 0 || x1 > t.w || y1 > t.h) {
+    ctx.fillStyle = 'rgba(255,255,255,.035)';
+    for (let i = -MARGIN; i < t.w + MARGIN; i += 60) ctx.fillRect(i, -MARGIN, 30, t.h + MARGIN * 2);
+    shadowed(ctx, 60, () => { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, t.w, t.h); });
+  }
   ctx.save();
   ctx.beginPath();
   ctx.rect(0, 0, t.w, t.h);
@@ -296,45 +359,13 @@ export function bakeTrack(t, scale) {
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, t.w, t.h);
   const paintProp = (o) => { ctx.save(); ctx.translate(o.x, o.y); PAINT[o.t](ctx, o, propRng(o)); ctx.restore(); };
-  t.objects.filter((o) => o.flat).forEach(paintProp);
-  if (!t.arena) road(ctx, t, th);
+  const props = t.objects.filter((o) => near(o, reach(o) + o.h + 80)); // with room for the shadow
+  props.filter((o) => o.flat).forEach(paintProp);
+  if (!t.arena) road(ctx, t, th, near);
   marks(ctx, t, rng);
   ctx.restore();
   border(ctx, t);
-  t.solids.toSorted((a, b) => a.y - b.y).forEach(paintProp);
-
-  const tiles = [];
-  for (let y = 0; y < H; y += TILE)
-    for (let x = 0; x < W; x += TILE) {
-      const w = Math.min(TILE, W - x);
-      const h = Math.min(TILE, H - y);
-      const c = makeCanvas(w, h);
-      c.getContext('2d', { alpha: false }).drawImage(big, x, y, w, h, 0, 0, w, h);
-      tiles.push({ x, y, w, h, img: c });
-    }
-  big.width = big.height = 0; // give the memory back right away
-  return { track: t, scale, tiles, covers: t.objects.map((o) => (!o.flat && o.h > TALL ? cutout(o, scale) : null)).filter(Boolean) };
-}
-
-/**
- * The same picture at a smaller size, made from the finished tiles. Takes a few milliseconds, while painting
- * everything again would freeze a slow computer in the middle of a race.
- */
-export function shrinkBaked(baked, scale) {
-  const r = scale / baked.scale;
-  const small = (img, w, h) => {
-    const c = makeCanvas(w, h);
-    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-    return c;
-  };
-  const tiles = baked.tiles.map((t) => {
-    const x = Math.round(t.x * r);
-    const y = Math.round(t.y * r);
-    const w = Math.round((t.x + t.w) * r) - x;
-    const h = Math.round((t.y + t.h) * r) - y;
-    return { x, y, w, h, img: small(t.img, w, h) };
-  });
-  return { ...baked, scale, tiles, soft: true, covers: baked.covers.map((c) => ({ ...c, img: small(c.img, c.w * scale, c.h * scale) })) };
+  props.filter((o) => !o.flat).sort((a, b) => a.y - b.y).forEach(paintProp);
 }
 
 /** Outline used for the minimap and the track cards. */

@@ -40,7 +40,7 @@ export function createWorld({ trackId, mode = 'race', laps = 3, items = true, rn
   return {
     track, mode, laps, items, rng, authority,
     tick: 0, time: -COUNTDOWN, cars: [], ents: [], boxes: track.boxes.map(() => 0),
-    nextEnt: 1, events: [], over: false, winnerAt: 0, idle: 0,
+    nextEnt: 1, events: [], over: false, idle: 0,
     knock: FIRST_KNOCK, bomb: { id: 0, fuse: 0, rest: 1, cool: 0 },
   };
 }
@@ -414,6 +414,9 @@ const drop = (world, c, why) => {
   emit(world, { e: 'out', id: c.id, why });
 };
 
+/** Seconds until the race closes behind its winner; Infinity while nobody has finished. */
+export const timeLeft = (world) => Math.min(...world.cars.map((c) => c.fin || Infinity)) + AFTER_WINNER - world.time;
+
 const RULES = {
   race(world) {
     const { cars, laps } = world;
@@ -430,11 +433,10 @@ const RULES = {
       if (lap >= laps) {
         c.fin = world.time;
         c.item = 0;
-        world.winnerAt ||= world.time;
         emit(world, { e: 'fin', id: c.id });
       }
     }
-    if ((world.winnerAt && world.time - world.winnerAt > AFTER_WINNER) || world.time > laps * MAX_LAP) world.over = true;
+    if (timeLeft(world) < 0 || world.time > laps * MAX_LAP) world.over = true;
   },
   knock(world, dt) {
     const alive = standings(world).filter((c) => !c.out);

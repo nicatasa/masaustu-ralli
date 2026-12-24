@@ -1,6 +1,6 @@
 /** Menus, lobby, HUD and results. Text from other people only ever goes through textContent. */
 import { CARS, COLORS, FILL, LAPS, LEVELS, MODES, PHRASES } from '../../shared/catalog.js';
-import { ITEM } from '../../shared/sim.js';
+import { ITEM, timeLeft } from '../../shared/sim.js';
 import { TRACK_LIST, getTrack } from '../../shared/tracks.js';
 import { drawOutline } from './bake.js';
 import { drawCar } from './cars.js';
@@ -167,6 +167,7 @@ export function resetHud() {
   shownItem = -1;
   $('banner').classList.remove('show');
   $('order').replaceChildren();
+  for (const id of ['lap', 'clock']) $(id).classList.remove('hot');
 }
 
 function showItem(item) {
@@ -189,14 +190,17 @@ export function updateHud(race) {
   const lead = race.me && !race.me.out ? race.me : list[0];
   if (mode === 'race') {
     set('lap', `Dövrə ${Math.min(world.laps, Math.max(1, Math.floor(lead.total / n) + 1))}/${world.laps}`);
-    set('clock', formatTime(me?.fin || time));
+    // the winner is in: whoever still drives has to know that the race is about to close
+    const left = race.driving ? timeLeft(world) : Infinity;
+    set('clock', left < Infinity ? `Bitməyə ${Math.max(0, Math.ceil(left))} san` : formatTime(me?.fin || time));
+    $('clock').classList.toggle('hot', left < 10);
   } else if (mode === 'knock') {
-    set('lap', `Sonuncu ${Math.max(0, Math.ceil(world.knock))} san sonra çıxır`);
+    set('lap', `Sonuncu çıxır: ${Math.max(0, Math.ceil(world.knock))} san`);
     $('lap').classList.toggle('hot', world.knock < 5 && me === list[alive - 1]);
     set('clock', `${alive} maşın qalıb`);
   } else {
     const holder = look.get(world.bomb.id);
-    set('lap', holder ? (world.bomb.id === meId ? 'Bomba səndədir!' : `Bomba: ${holder.name}`) : 'Bomba hazırlanır');
+    set('lap', holder ? (world.bomb.id === meId ? 'Bomba sizdədir!' : `Bomba: ${holder.name}`) : 'Bomba hazırlanır');
     $('lap').classList.toggle('hot', world.bomb.id === meId);
     set('clock', holder ? `${Math.max(0, Math.ceil(world.bomb.fuse))} san` : '');
   }

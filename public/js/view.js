@@ -1,6 +1,6 @@
 /** The camera and everything that moves. One canvas, no per-frame allocation of pictures. */
 import { ITEM } from '../../shared/sim.js';
-import { MARGIN, bakeTrack, shrinkBaked } from './bake.js';
+import { MARGIN, bakeTrack, drawTiles, paintTiles } from './bake.js';
 import { CarSprites } from './cars.js';
 import { bombCanvas, boxCanvas, itemCanvas } from './icons.js';
 import { K, makeCanvas } from './paint.js';
@@ -9,7 +9,9 @@ const VIEW_AREA = 1320 * 742; // world units visible on every screen, whatever i
 const MAX_PIXELS = { high: 1920 * 1080, low: 1120 * 630 };
 const SKIDS = 420;
 const WARM_MS = 2; // time per frame for preparing car pictures ahead of need
+const PAINT_MS = 5; // time per frame for painting a new track
 const PUFFS = { high: 110, low: 40 };
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 const lerp = (a, b, t) => a + (b - a) * t;
 
@@ -32,6 +34,7 @@ export class View {
     this.quality = 'high';
     this.track = null;
     this.baked = null;
+    this.old = null; // the same track at the size before, shown until the new picture is painted
     this.cam = { x: 0, y: 0, set: false };
     this.shake = 0;
     this.tags = new Map();
@@ -65,8 +68,14 @@ export class View {
     this.dust = puffSprite('rgba(255,255,255,.75)', scale);
     this.fire = puffSprite('rgba(255,170,40,.95)', scale);
     this.tags.clear();
-    if (this.baked && scale < this.baked.scale) this.baked = shrinkBaked(this.baked, scale);
-    else if (this.track) this.baked = bakeTrack(this.track, scale);
+    if (!this.track) return;
+    if (!this.old || !this.baked.left) this.old = this.baked;
+    this.baked = bakeTrack(this.track, scale, this.old);
+  }
+
+  /** The new track is still being painted, which makes frames longer. */
+  get painting() {
+    return !!this.baked?.left;
   }
 
   setQuality(q) {
@@ -78,8 +87,9 @@ export class View {
   setTrack(track) {
     this.clearMarks();
     this.cam.set = false;
-    if (this.track === track && this.baked && !this.baked.soft) return;
+    if (this.track === track) return;
     this.track = track;
+    this.old = null;
     this.baked = bakeTrack(track, this.scale);
   }
 
@@ -187,22 +197,15 @@ export class View {
     if (!baked) return;
     this.follow(target, dt);
     this.effects(poses, dt);
-    const jolt = this.shake * 7 * s;
+    const jolt = calm.matches ? 0 : this.shake * 7 * s;
     const ox = Math.round((this.cam.x + MARGIN) * s - canvas.width / 2 + (jolt ? (Math.random() - 0.5) * jolt : 0));
     const oy = Math.round((this.cam.y + MARGIN) * s - canvas.height / 2 + (jolt ? (Math.random() - 0.5) * jolt : 0));
     const X = (x) => (x + MARGIN) * s - ox;
     const Y = (y) => (y + MARGIN) * s - oy;
     const seen = (x, y, pad = 80) => X(x) > -pad * s && Y(y) > -pad * s && X(x) < canvas.width + pad * s && Y(y) < canvas.height + pad * s;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    if (this.cam.x * s < canvas.width / 2 || this.track.w < canvas.width / s) {
-      ctx.fillStyle = '#1b2233';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-    }
-    for (const t of baked.tiles) {
-      const x = t.x - ox;
-      const y = t.y - oy;
-      if (x < canvas.width && y < canvas.height && x + t.w > 0 && y + t.h > 0) ctx.drawImage(t.img, x, y);
-    }
+    if (this.painting) paintTiles(baked, ox + canvas.width / 2, oy + canvas.height / 2, PAINT_MS);
+    this.drawGround(ox, oy);
     this.drawSkids(X, Y, seen);
 
     const bob = Math.sin(scene.time * 4) * 3;
@@ -231,7 +234,18 @@ export class View {
       ctx.drawImage(img, X(f.x) - size / 2, Y(f.y) - f.z * K * s - size / 2, size, size);
     }
     ctx.globalAlpha = 1;
-    for (const p of shown) this.drawLabels(p, X, Y);
+    for (const p of shown.sort((a, b) => a.me - b.me)) this.drawLabels(p, X, Y); // our own name on top of the crowd
+  }
+
+  drawGround(ox, oy) {
+    const { ctx, canvas, baked } = this;
+    if (!this.painting) this.old = null;
+    if (this.painting || ox < 0 || oy < 0 || ox + canvas.width > baked.w || oy + canvas.height > baked.h) {
+      ctx.fillStyle = baked.floor;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    if (this.old) drawTiles(ctx, this.old, baked.scale, ox, oy, canvas.width, canvas.height);
+    drawTiles(ctx, baked, baked.scale, ox, oy, canvas.width, canvas.height);
   }
 
   drawSkids(X, Y, seen) {

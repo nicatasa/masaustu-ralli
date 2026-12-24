@@ -14,6 +14,19 @@ export function makeCanvas(w, h) {
   return c;
 }
 
+/**
+ * A picture with soft shadows, painted by the processor and then copied. Some graphics cards (Intel Iris Xe for one)
+ * draw broken shadows when several such pictures are painted at the same moment.
+ */
+export function softCanvas(w, h, draw, options) {
+  const soft = makeCanvas(w, h);
+  draw(soft.getContext('2d', { ...options, willReadFrequently: true }));
+  const c = makeCanvas(w, h);
+  c.getContext('2d', options).drawImage(soft, 0, 0);
+  soft.width = soft.height = 0; // give the memory back right away
+  return c;
+}
+
 export function rectPoly(hw, hh, a = 0, r = 0) {
   const c = Math.cos(a);
   const s = Math.sin(a);

@@ -11,9 +11,9 @@ export const CARS = [
 export const COLORS = ['#e5352b', '#ffc21f', '#1f6fe0', '#17a35b', '#6d3bb8', '#ff7a1a', '#12b5c9', '#ef4f97', '#f4f4ef', '#2b2f3a'];
 
 export const MODES = [
-  { id: 'race', name: 'Yarış', note: 'Dövrələri birinci bitir.' },
+  { id: 'race', name: 'Yarış', note: 'Dövrələri birinci bitirin.' },
   { id: 'knock', name: 'Sonuncu çıxır', note: 'Hər 13 saniyədə sonuncu maşın oyundan çıxır.' },
-  { id: 'bomb', name: 'Bomba', note: 'Bombanı toxunub ötür. Səndə partlasa, çıxırsan.' },
+  { id: 'bomb', name: 'Bomba', note: 'Bombanı toxunub ötürün. Sizdə partlasa, çıxırsınız.' },
 ];
 
 export const PHRASES = ['Yol ver!', 'Bağışla!', 'Çata bilməzsən', 'Deadline yanır!', 'Call-dayam', 'Əla!', 'Ay aman!', 'Revanş?'];

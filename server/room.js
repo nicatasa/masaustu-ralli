@@ -3,6 +3,7 @@ import { BOT_NAMES, BOT_PACE, botDrive, makeBrain } from '../shared/bots.js';
 import { CARS, COLORS, FILL, LAPS, LEVELS, MAX_PLAYERS, MODES, POINTS } from '../shared/catalog.js';
 import { DT, USE, addCar, createWorld, packWorld, standings, stepWorld } from '../shared/sim.js';
 import { TRACK_LIST } from '../shared/tracks.js';
+import { Stalls } from './stalls.js';
 
 const MAX_LAG = 0.25; // seconds of simulation we are willing to catch up after a stall
 const BUFFER = 2; // inputs held back so that small delays go unnoticed
@@ -26,6 +27,7 @@ export class Room {
     this.world = null;
     this.roster = [];
     this.brains = new Map();
+    this.stalls = null; // of the current race
     this.left = 0;
     this.ending = 0;
   }
@@ -34,22 +36,28 @@ export class Room {
     return !!this.world;
   }
 
+  get full() {
+    return this.players.size >= MAX_PLAYERS;
+  }
+
   online() {
     return [...this.players.values()].filter((p) => p.ws);
   }
 
+  /** Does somebody else in the room already drive this colour? */
+  taken(color, player) {
+    return [...this.players.values()].some((p) => p !== player && p.color === color);
+  }
+
   add(player) {
-    if (this.players.size >= MAX_PLAYERS) return false;
-    const taken = new Set([...this.players.values()].map((p) => p.color));
-    const free = COLORS.findIndex((_, i) => !taken.has(i));
+    const free = COLORS.findIndex((_, i) => !this.taken(i));
     Object.assign(player, { room: this, score: 0 });
     this.takeSeat(player);
-    if (taken.has(player.color) && free >= 0) player.color = free;
+    if (this.taken(player.color) && free >= 0) player.color = free;
     this.players.set(player.id, player);
     this.fixHost();
     this.sync();
     if (this.racing) this.sendRace(player);
-    return true;
   }
 
   remove(player) {
@@ -104,12 +112,11 @@ export class Room {
     if (FILL.includes(next.fill)) o.fill = next.fill;
     if (LEVELS.some((l) => l.id === next.level)) o.level = next.level;
     if (typeof next.items === 'boolean') o.items = next.items;
-    // bomb is played in the arena, everything else on a circuit
-    const arena = TRACK_LIST.find((t) => t.id === o.track).arena;
-    if (o.mode === 'bomb' && !arena) o.track = TRACK_LIST.find((t) => t.arena).id;
-    if (o.mode !== 'bomb' && arena) {
-      if (next.track && !next.mode) o.mode = 'bomb';
-      else o.track = 'desk';
+    // bomb is played in the arena, everything else on a circuit: the track follows the mode, or the mode the track
+    const { arena } = TRACK_LIST.find((t) => t.id === o.track);
+    if (arena !== (o.mode === 'bomb')) {
+      if (next.track && !next.mode) o.mode = arena ? 'bomb' : 'race';
+      else o.track = TRACK_LIST.find((t) => t.arena !== arena).id;
     }
     this.opts = o;
     this.sync();
@@ -131,6 +138,7 @@ export class Room {
     }));
     this.roster = shuffle([...people.map(({ id, name, car, color }) => ({ id, name, car, color, bot: false })), ...bots]);
     this.world = createWorld({ trackId: track, mode, laps, items });
+    this.stalls = new Stalls();
     this.brains.clear();
     const [lo, hi] = BOT_PACE[level];
     this.roster.forEach((r, i) => {

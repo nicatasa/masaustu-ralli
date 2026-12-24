@@ -63,7 +63,7 @@ Telefonda ekran düymələri var, qaz avtomatikdir. Gamepad dəstəyi də var, a
 
 ### Rejimlər
 
-- **Yarış**: 2, 3 və ya 5 dövrəni birinci bitirən qalibdir.
+- **Yarış**: 2, 3 və ya 5 dövrəni birinci bitirən qalibdir. Ondan sonra qalanların finişə çatmaq üçün 25 saniyəsi var.
 - **Sonuncu çıxır**: ilk 25 saniyədən sonra hər 13 saniyədə sonuncu maşın oyundan çıxır.
 - **Bomba**: bombanı toxunub başqasına ötürün, 20 saniyəyə partlayır. Axıra qalan udur.
 
@@ -83,7 +83,7 @@ Xallar otaqda yarışdan yarışa yığılır. Ən yaxşı dövrələr `data/rec
 
 Oyunun gedişini server saniyədə 60 addımla hesablayır. Brauzer eyni fizika kodunu işlədir: öz maşınınızı dərhal hərəkət etdirir, serverin cavabı gələndə fərqi hiss olunmadan düzəldir. Ona görə şəbəkə gecikəndə də sükan dərhal cavab verir.
 
-Trek yarışdan əvvəl bir dəfə çəkilib hissələrə bölünür, maşınlar da hazır şəkillərə çevrilir. Hər kadr bu şəkillərin Canvas 2D-də köçürülməsidir. Kompüter çatdırmasa, qrafika özü "Yüngül" səviyyəyə keçir.
+Trek bir dəfə, hissə-hissə çəkilir: hər kadrda bir az, ona görə zəif kompüter də donmur. Maşınlar da hazır şəkillərə çevrilir. Sonra hər kadr bu şəkillərin Canvas 2D-də köçürülməsidir. Kompüter çatdırmasa, qrafika özü "Yüngül" səviyyəyə keçir və bir gün belə qalır.
 
 ```
 shared/   treklər, fizika və qaydalar, botlar (server və brauzer eyni kodu işlədir)

@@ -1,5 +1,5 @@
 /** Toy cars built from stacked slices. Every angle is drawn once and then reused as a small picture. */
-import { K, makeCanvas, rectPoly, tint } from './paint.js';
+import { K, makeCanvas, rectPoly, softCanvas, tint } from './paint.js';
 
 const GLASS = '#24324b';
 const DARK = '#1b1e27';
@@ -94,16 +94,16 @@ export class CarSprites {
     this.s = scale;
     this.sheets = new Map();
     const w = 62;
-    this.shadow = makeCanvas(w * 2 * scale, w * 2 * scale);
-    const ctx = this.shadow.getContext('2d');
-    ctx.scale(scale, scale);
-    ctx.translate(w, w);
-    ctx.shadowColor = 'rgba(8,6,20,.55)';
-    ctx.shadowBlur = 7 * scale;
-    ctx.shadowOffsetX = 1000 * scale;
-    ctx.beginPath();
-    ctx.roundRect(-22 - 1000, -11, 44, 22, 5);
-    ctx.fill();
+    this.shadow = softCanvas(w * 2 * scale, w * 2 * scale, (ctx) => {
+      ctx.scale(scale, scale);
+      ctx.translate(w, w);
+      ctx.shadowColor = 'rgba(8,6,20,.55)';
+      ctx.shadowBlur = 7 * scale;
+      ctx.shadowOffsetX = 1000 * scale;
+      ctx.beginPath();
+      ctx.roundRect(-22 - 1000, -11, 44, 22, 5);
+      ctx.fill();
+    });
   }
 
   frame(model, color, angle) {
@@ -125,15 +125,18 @@ export class CarSprites {
 
   /** Prepare missing angles a few at a time, so that a bend does not have to wait for them. */
   warm(cars, budget) {
-    if (this.ready === cars.length) return;
+    const looks = new Map(cars.map((c) => [`${c.model}${c.color}`, c]));
+    const all = [...looks.keys()].join();
+    if (this.ready === all) return;
+    for (const key of this.sheets.keys()) if (!looks.has(key)) this.sheets.delete(key); // left over from the last race
     const end = performance.now() + budget;
-    for (const { model, color } of cars)
+    for (const [key, { model, color }] of looks)
       for (let i = 0; i < FRAMES; i++) {
-        if (this.sheets.get(`${model}${color}`)?.[i]) continue;
+        if (this.sheets.get(key)?.[i]) continue;
         this.frame(model, color, (i * Math.PI * 2) / FRAMES);
         if (performance.now() > end) return;
       }
-    this.ready = cars.length;
+    this.ready = all;
   }
 
   /** (x, y) in screen pixels is the point on the ground under the car. */

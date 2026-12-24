@@ -19,7 +19,13 @@ const load = (k, d) => {
 };
 const save = (k, v) => localStorage.setItem(`ralli.${k}`, JSON.stringify(v));
 
-const me = { id: 0, name: load('name', ''), car: load('car', Math.floor(Math.random() * CARS.length)), color: load('color', Math.floor(Math.random() * COLORS.length)) };
+/** The saved choice, or a random one if nothing is saved or the list has become shorter since. */
+const pick = (k, list) => {
+  const i = load(k, -1);
+  return list[i] ? i : Math.floor(Math.random() * list.length);
+};
+
+const me = { id: 0, name: load('name', ''), car: pick('car', CARS), color: pick('color', COLORS) };
 let room = null;
 let race = null;
 let demo = null;
@@ -81,8 +87,6 @@ const net = new Net({
       forgetInvite();
       history.replaceState(null, '', `#${m.code}`);
       if (!m.racing && race) race = demo = null; // the race we were showing no longer exists
-      const mine = m.players.find((p) => p.id === me.id);
-      if (mine) me.color = mine.color;
       showRoom(m, me.id, inviteLink());
       backdrop(m.opts.track);
       if (!race) screen('lobby');
@@ -90,7 +94,7 @@ const net = new Net({
     race(m) {
       $('results').hidden = true;
       $('helpBox').close();
-      releaseAll();
+      if (!race) releaseAll(); // else the connection was lost for a moment: same race, same keys down
       document.activeElement?.blur();
       race = new Race(m, me.id, net.send, readInput);
       view.setTrack(race.world.track);
@@ -123,9 +127,8 @@ const net = new Net({
     },
     err(m) {
       toast(m.m);
-      if (!invited) return;
-      forgetInvite(); // a dead link must not block the play button
-      history.replaceState(null, '', location.pathname);
+      if (invited) forgetInvite(); // a dead link must not block the play button
+      history.replaceState(null, '', room ? `#${room.code}` : location.pathname); // nor stay in the address bar
     },
     moved: () => toast('Oyun başqa vərəqdə açıldı. Bu vərəqi bağlaya bilərsiniz.'),
   },
@@ -137,6 +140,7 @@ function forgetInvite() {
 }
 
 const join = (code) => {
+  if (!room) saveName();
   wakeAudio();
   net.send({ t: 'join', code });
 };
@@ -200,7 +204,7 @@ function serverEvent(e) {
       break;
     case 'pass':
       play('pass');
-      if (mine) banner('Bomba səndədir, ötür!', 1400);
+      if (mine) banner('Bomba sizdədir, ötürün!', 1400);
       break;
     case 'out':
       if (e.why === 'bomb') {
@@ -257,25 +261,26 @@ function raceSounds() {
 
 const pace = { ms: 16, bad: 0 };
 
-/** Slow computer: drop to the light picture by itself, once, without asking. */
+/**
+ * Slow computer: drop to the light picture by itself, without asking. The lobby costs as much as a race, so it often
+ * happens there. The front page does not count, its spinning car costs more.
+ */
 function watchPace(raw) {
-  if (document.hidden || raw > 0.4) return;
+  if (document.body.dataset.screen === 'home' || document.hidden || raw > 0.4 || view.painting) return;
   pace.ms += (raw * 1000 - pace.ms) * 0.04;
   pace.bad = pace.ms > 24 ? pace.bad + raw : 0;
   if (quality === 'auto' && view.quality === 'high' && pace.bad > 1.5) {
-    view.setQuality('low');
-    save('slow', true); // start light next time
-    pace.ms = 16;
-    labelQuality();
+    save('slow', Date.now()); // start light for a day, then give the full picture another chance
+    applyQuality();
   }
 }
 
 let last = performance.now();
 let frames = 0;
-// time spent in another tab is not a frozen frame
 document.addEventListener('visibilitychange', () => {
-  last = performance.now();
+  last = performance.now(); // time spent in another tab is not a frozen frame
   meter?.pause();
+  applySound();
 });
 let garageAngle = 0.5;
 
@@ -318,24 +323,23 @@ function changeProfile(next) {
   net.send({ t: 'profile', ...profile() });
 }
 
+const saveName = () => changeProfile({ name: $('name').value.trim() });
+
 function say(i) {
   wakeAudio();
   net.send({ t: 'say', i });
 }
 
-function labelQuality() {
-  const names = { auto: 'Avto', high: 'Yüksək', low: 'Yüngül' };
+function applyQuality() {
+  const slow = Date.now() - load('slow', 0) < 24 * 3600_000;
+  view.setQuality(quality === 'low' || (quality === 'auto' && slow) ? 'low' : 'high');
+  Object.assign(pace, { ms: 16, bad: 0 });
+  const names = { auto: view.quality === 'low' ? 'Avto (yüngül)' : 'Avto', high: 'Yüksək', low: 'Yüngül' };
   $('quality').textContent = `Qrafika: ${names[quality]}`;
 }
 
-function applyQuality() {
-  view.setQuality(quality === 'low' || (quality === 'auto' && load('slow', false)) ? 'low' : 'high');
-  pace.bad = 0;
-  labelQuality();
-}
-
 function applySound() {
-  setVolume(sound ? 0.5 : 0);
+  setVolume(sound && !document.hidden ? 0.5 : 0);
   $('sound').innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/>${sound ? '<path d="M17 9a4 4 0 0 1 0 6M19.5 6.5a8 8 0 0 1 0 11"/>' : '<path d="M17 9l5 6M22 9l-5 6"/>'}</svg>`;
   $('sound').setAttribute('aria-pressed', sound);
 }
@@ -349,10 +353,10 @@ const toggleSound = () => {
 const toggleHelp = () => ($('helpBox').open ? $('helpBox').close() : $('helpBox').showModal());
 
 function enter(message) {
-  changeProfile({ name: $('name').value.trim() });
+  if (invited) return join(invited);
+  saveName();
   wakeAudio();
-  if (invited) join(invited);
-  else net.send(message);
+  net.send(message);
 }
 
 $('playForm').onsubmit = (e) => {
@@ -393,6 +397,7 @@ $('sound').onclick = toggleSound;
 $('quality').onclick = () => {
   quality = { auto: 'high', high: 'low', low: 'auto' }[quality];
   save('quality', quality);
+  save('slow', 0); // whoever comes back to automatic wants it to try again
   applyQuality();
 };
 
@@ -413,7 +418,9 @@ for (const type of ['keydown', 'pointerdown']) addEventListener(type, wakeAudio)
 // a friend's link pasted into this tab changes only the part after #
 addEventListener('hashchange', () => {
   const code = location.hash.slice(1).toUpperCase();
-  if (code && code !== room?.code) join(code);
+  if (!code || code === room?.code) return;
+  invited = code; // without a connection it has to wait for the next welcome
+  join(code);
 });
 
 let resizeTimer = 0;

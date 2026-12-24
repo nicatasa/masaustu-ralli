@@ -1,6 +1,6 @@
 /** Item art, shared by the HUD and the track. Drawn in a 64 x 64 box centred on the origin. */
 import { ITEM } from '../../shared/sim.js';
-import { blob, disc, makeCanvas, ringLine, rr } from './paint.js';
+import { blob, disc, makeCanvas, ringLine, rr, softCanvas } from './paint.js';
 import { makeRng } from '../../shared/tracks.js';
 
 export const ITEM_NAMES = { [ITEM.coffee]: 'Qəhvə', [ITEM.spill]: 'Dağılmış çay', [ITEM.band]: 'Rezin', [ITEM.shield]: 'Qovluq', [ITEM.deadline]: 'Deadline' };
@@ -68,22 +68,20 @@ export function itemCanvas(item, px) {
   return c;
 }
 
-export function boxCanvas(s) {
-  const c = makeCanvas(64 * s, 64 * s);
-  const ctx = c.getContext('2d');
-  ctx.scale(s, s);
-  ctx.translate(32, 32);
-  ctx.shadowColor = 'rgba(10,8,20,.45)';
-  ctx.shadowBlur = 6 * s;
-  ctx.shadowOffsetX = ctx.shadowOffsetY = 3 * s;
-  rr(ctx, -16, -16, 32, 32, 6, '#e5352b');
-  ctx.shadowColor = 'transparent';
-  rr(ctx, -13, -13, 26, 26, 4, '#ff5a4e');
-  rr(ctx, -4, -16, 8, 32, 0, '#ffc21f');
-  rr(ctx, -16, -4, 32, 8, 0, '#ffc21f');
-  disc(ctx, 0, 0, 7, '#ffffff');
-  return c;
-}
+export const boxCanvas = (s) =>
+  softCanvas(64 * s, 64 * s, (ctx) => {
+    ctx.scale(s, s);
+    ctx.translate(32, 32);
+    ctx.shadowColor = 'rgba(10,8,20,.45)';
+    ctx.shadowBlur = 6 * s;
+    ctx.shadowOffsetX = ctx.shadowOffsetY = 3 * s;
+    rr(ctx, -16, -16, 32, 32, 6, '#e5352b');
+    ctx.shadowColor = 'transparent';
+    rr(ctx, -13, -13, 26, 26, 4, '#ff5a4e');
+    rr(ctx, -4, -16, 8, 32, 0, '#ffc21f');
+    rr(ctx, -16, -4, 32, 8, 0, '#ffc21f');
+    disc(ctx, 0, 0, 7, '#ffffff');
+  });
 
 export function bombCanvas(s) {
   const c = makeCanvas(56 * s, 56 * s);

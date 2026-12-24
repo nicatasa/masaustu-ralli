@@ -1,9 +1,9 @@
 /** Connections, rooms and the clock that drives every running race. */
 import { randomUUID } from 'node:crypto';
 import { WebSocketServer } from 'ws';
-import { CARS, COLORS, PHRASES } from '../shared/catalog.js';
+import { CARS, COLORS, MAX_PLAYERS, PHRASES } from '../shared/catalog.js';
 import { Room, randomCar } from './room.js';
-import { LATE_MS, Stalls } from './stalls.js';
+import { LATE_MS } from './stalls.js';
 
 const LETTERS = 'ABCDEFHKLMNPRSTUXYZ';
 const MAX_ROOMS = 60;
@@ -117,7 +117,10 @@ export class Hub {
     player.address = ws.address;
     this.profile(player, msg);
     player.send({ t: 'welcome', id: player.id, token: player.token, room: player.room?.code ?? null, urls: this.urls, records: this.records.data, rooms: this.list() });
-    player.room?.resume(player);
+    if (player.room) {
+      player.room.resume(player);
+      this.announce(); // a room nobody is in is not listed, so it may have just come back
+    }
     return player;
   }
 
@@ -134,7 +137,8 @@ export class Hub {
   profile(player, { name, car, color }) {
     player.name = cleanName(name) || player.name || `Qonaq ${player.id}`;
     player.car = int(car, 0, CARS.length - 1) ?? player.car;
-    player.color = int(color, 0, COLORS.length - 1) ?? player.color;
+    const wish = int(color, 0, COLORS.length - 1) ?? player.color;
+    if (!player.room?.taken(wish, player)) player.color = wish; // a browser always asks for its favourite, even after a reload
   }
 
   handle(player, msg) {
@@ -148,7 +152,7 @@ export class Hub {
         this.create(player);
         break;
       case 'quick': {
-        const open = [...this.rooms.values()].filter((r) => r.online().length && r.players.size < 12).sort((a, b) => a.racing - b.racing || b.online().length - a.online().length);
+        const open = [...this.rooms.values()].filter((r) => r.online().length && !r.full).sort((a, b) => a.racing - b.racing || b.online().length - a.online().length);
         if (open[0]) this.enter(player, open[0]);
         else this.create(player);
         break;
@@ -212,8 +216,10 @@ export class Hub {
 
   enter(player, room) {
     if (player.room === room) return room.sync();
+    // checked before leaving: nobody should lose their own room because of a full one
+    if (room.full) return player.send({ t: 'err', m: `Otaq doludur (${MAX_PLAYERS} nəfər).` });
     this.leave(player);
-    if (!room.add(player)) player.send({ t: 'err', m: 'Otaq doludur (12 nəfər).' });
+    room.add(player);
     this.announce();
   }
 
@@ -236,7 +242,6 @@ export class Hub {
 
   run() {
     if (this.clock) return;
-    const stalls = new Stalls();
     let last = performance.now();
     let work = process.cpuUsage();
     let graced = false;
@@ -244,7 +249,7 @@ export class Hub {
       const now = performance.now();
       if (now - last > LATE_MS && !graced) {
         const used = process.cpuUsage(work);
-        stalls.add(now - last, (used.user + used.system) / 1000);
+        for (const room of this.rooms.values()) if (room.racing) room.stalls.add(now - last, (used.user + used.system) / 1000);
         graced = true;
         this.clock = setTimeout(loop, GRACE_MS);
         return;
@@ -266,7 +271,7 @@ export class Hub {
         }
         if (room.racing) busy = true;
         else {
-          console.log(`[${room.code}] yarış bitdi | ${stalls.describe()}`);
+          console.log(`[${room.code}] yarış bitdi | ${room.stalls.describe()}`);
           this.announce();
         }
       }

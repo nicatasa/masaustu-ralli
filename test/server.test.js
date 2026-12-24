@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { ReadStream, readFileSync } from 'node:fs';
+import { connect } from 'node:net';
 import { after, before, test } from 'node:test';
 import { WebSocket } from 'ws';
 import { cleanName } from '../server/hub.js';
@@ -28,7 +30,7 @@ function client(hello = {}) {
     wait: (t, ok = () => true) => new Promise((done, fail) => {
       if (last[t] && ok(last[t])) return done(last[t]);
       waits.push({ t, ok, done });
-      setTimeout(() => fail(new Error(`no ${t}`)), 9000).unref();
+      setTimeout(() => fail(new Error(`no ${t}`)), 20000).unref(); // a race on a busy computer runs slower than the clock
     }),
   };
   return new Promise((done) => ws.on('open', async () => {
@@ -103,6 +105,66 @@ test('leaving and coming back in the same race returns the car; a silent tab let
   b.ws.close();
 });
 
+test('a room is listed again when its only player comes back after a reload', async () => {
+  const visitor = await client({ name: 'Baxan' });
+  const a = await client({ name: 'Sahib' });
+  a.send({ t: 'create' });
+  const { code } = await a.wait('room');
+  const listed = (m) => m.l.some((r) => r.code === code);
+  await visitor.wait('rooms', listed);
+  a.ws.close();
+  await visitor.wait('rooms', (m) => !listed(m));
+  const again = await client({ token: a.last.welcome.token });
+  await visitor.wait('rooms', listed);
+  again.ws.close();
+  visitor.ws.close();
+});
+
+test('a full room turns people away without taking them out of their own room', async () => {
+  const owner = await client({ name: 'Dolu' });
+  owner.send({ t: 'create' });
+  const { code } = await owner.wait('room');
+  const guests = await Promise.all(Array.from({ length: 11 }, () => client()));
+  for (const g of guests) g.send({ t: 'join', code });
+  await owner.wait('room', (r) => r.players.length === 12);
+  const a = await client({ name: 'Gec qalan' });
+  a.send({ t: 'create' });
+  const mine = (await a.wait('room')).code;
+  a.send({ t: 'join', code });
+  assert.match((await a.wait('err')).m, /doludur/);
+  assert.equal(app.hub.players.get(a.last.welcome.token).room?.code, mine);
+  for (const c of [owner, a, ...guests]) c.ws.close();
+});
+
+test('a reload does not take back a colour that somebody else in the room drives', async () => {
+  const a = await client({ name: 'A', color: 4 });
+  a.send({ t: 'create' });
+  const { code } = await a.wait('room');
+  const b = await client({ name: 'B', color: 4 });
+  b.send({ t: 'join', code });
+  await a.wait('room', (r) => r.players.length === 2);
+  b.ws.close();
+  await a.wait('room', (r) => r.players.some((p) => !p.on));
+  const again = await client({ token: b.last.welcome.token, name: 'B', color: 4 }); // the browser asks for its favourite again
+  again.send({ t: 'profile', name: 'B', car: 3, color: 4 }); // and once more when it follows the link in the address bar
+  const room = await again.wait('room', (r) => r.players[1].car === 3);
+  assert.notEqual(room.players[0].color, room.players[1].color);
+  a.ws.close();
+  again.ws.close();
+});
+
+test('the last choice wins: picking a circuit ends bomb mode, just as picking the arena starts it', async () => {
+  const a = await client({ name: 'Host' });
+  a.send({ t: 'create' });
+  a.send({ t: 'opts', track: 'pizza' });
+  await a.wait('room', (r) => r.opts.mode === 'bomb');
+  a.send({ t: 'opts', track: 'tea' });
+  a.send({ t: 'opts', laps: 5 });
+  const { opts } = await a.wait('room', (r) => r.opts.laps === 5);
+  assert.deepEqual([opts.track, opts.mode], ['tea', 'race']);
+  a.ws.close();
+});
+
 test('bomb needs a rival and always uses the arena', async () => {
   const a = await client({ name: 'Tək' });
   a.send({ t: 'create' });
@@ -137,6 +199,39 @@ test('a race report reaches the log with clean numbers', async () => {
   assert.match(mine[0], /58 fps.*140 ms \(12-ci.*410 ms \(30-ci.*25 ms/);
 });
 
+test('a stall is reported only for the races it happened in', async () => {
+  const lines = [];
+  const real = console.log;
+  console.log = (t) => lines.push(String(t));
+  const race = async (name) => {
+    const p = await client({ name });
+    p.send({ t: 'create' });
+    const { code } = await p.wait('room');
+    p.send({ t: 'start' });
+    await p.wait('s');
+    return { p, code, room: app.hub.rooms.get(code) };
+  };
+  try {
+    const first = await race('Birinci');
+    const until = performance.now() + 150;
+    while (performance.now() < until); // the whole process stands still
+    const { tick } = first.room.world;
+    await first.p.wait('s', (s) => s.k > tick + 6);
+    const second = await race('Sonraki');
+    for (const { room } of [first, second]) {
+      room.world.over = true;
+      room.ending = 60; // without the pause before the results
+    }
+    await Promise.all([first, second].map((r) => r.p.wait('results')));
+    // other stalls may come from a busy test computer, but they hit both races
+    const stalls = ({ code }) => Number(lines.find((l) => l.startsWith(`[${code}] yarış bitdi`)).match(/(\d+) tutulma/)?.[1] ?? 0);
+    assert.ok(stalls(first) > stalls(second), lines.join('\n'));
+    for (const r of [first, second]) r.p.ws.close();
+  } finally {
+    console.log = real;
+  }
+});
+
 test('garbage does not break the server', async () => {
   const a = await client({ name: { x: 1 }, car: 99 });
   for (const m of ['{', '[]', '[1,"a",2]', 'null', '5', '{"t":"join"}', '{"t":"join","code":{"toString":1}}', '{"t":{}}', '{"t":"ping","c":{}}', '{"t":"opts","track":{}}', '{"t":"say","i":-1}']) a.ws.send(m);
@@ -168,6 +263,29 @@ test('only public files are served', () => {
   assert.equal(resolveFile('/shared/..%5cserver%5cindex.js'), null);
   assert.equal(resolveFile('/%2e%2e/server/index.js'), null);
   assert.ok(resolveFile('/shared/sim.js'));
+});
+
+test('files arrive whole, and a download that is cut off does not leave its file open', async () => {
+  const streams = new Set();
+  const { _construct } = ReadStream.prototype;
+  ReadStream.prototype._construct = function (done) {
+    streams.add(this);
+    _construct.call(this, done);
+  };
+  const request = 'GET /js/props.js HTTP/1.1\r\nhost: x\r\n\r\n';
+  try {
+    await Promise.all(Array.from({ length: 10 }, () => new Promise((done) => {
+      const s = connect(app.port, 'localhost', () => s.write(request.repeat(3), () => setTimeout(() => s.resetAndDestroy(), 5)));
+      s.on('error', () => {}).on('close', done);
+    })));
+    const whole = await fetch(`http://localhost:${app.port}/js/props.js`);
+    assert.match(whole.headers.get('content-type'), /javascript/);
+    assert.equal(await whole.text(), readFileSync(resolveFile('/js/props.js').full, 'utf8'));
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal([...streams].filter((s) => !s.closed).length, 0);
+  } finally {
+    ReadStream.prototype._construct = _construct;
+  }
 });
 
 test('names are cleaned, records keep the best lap of each person', () => {

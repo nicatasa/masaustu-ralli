@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BOT_PACE, botDrive, makeBrain } from '../shared/bots.js';
-import { DT, GAS, ITEM, USE, addCar, createWorld, packWorld, standings, stepWorld, touch, unpackWorld } from '../shared/sim.js';
+import { DT, GAS, ITEM, USE, addCar, createWorld, packWorld, standings, stepWorld, timeLeft, touch, unpackWorld } from '../shared/sim.js';
 import { TRACK_LIST, getTrack, makeRng, onRoad } from '../shared/tracks.js';
 
 const circuits = TRACK_LIST.filter((t) => !t.arena).map((t) => t.id);
@@ -75,6 +75,29 @@ test('a snapshot restores the same world, so prediction starts from the truth', 
     stepWorld(b);
   }
   a.cars.forEach((c, i) => assert.ok(Math.hypot(c.x - b.cars[i].x, c.y - b.cars[i].y) < 0.5));
+});
+
+test('every car field reaches the browser, except the ones only the server uses', () => {
+  const serverOnly = ['was', 'lost', 'lapDone', 'lapAt', 'bot'];
+  const [a, b] = [true, false].map((authority) => createWorld({ trackId: 'desk', authority }));
+  const [sent, got] = [a, b].map((w) => addCar(w, 1, 0, 1));
+  const fields = Object.keys(sent).filter((k) => k !== 'id' && !serverOnly.includes(k));
+  fields.forEach((k, i) => (sent[k] = i + 1.25));
+  unpackWorld(b, JSON.parse(JSON.stringify(packWorld(a))));
+  assert.deepEqual(fields.filter((k) => got[k] !== sent[k]), [], 'missing from RAW, TWO or FOUR in sim.js: prediction would use an old value');
+});
+
+test('after the winner a browser can count down the seconds until the race is closed', () => {
+  const [server, browser] = [true, false].map((authority) => createWorld({ trackId: 'desk', laps: 2, authority }));
+  for (const w of [server, browser]) for (const id of [1, 2]) addCar(w, id, id - 1, 2);
+  const left = () => { unpackWorld(browser, JSON.parse(JSON.stringify(packWorld(server)))); return timeLeft(browser); };
+  server.time = 60;
+  assert.equal(left(), Infinity);
+  server.cars[0].total = server.track.line.length * 2;
+  stepWorld(server);
+  assert.ok(Math.abs(left() - 25) < 0.1, `${left()}`);
+  while (!server.over) stepWorld(server);
+  assert.ok(Math.abs(left()) < 0.1, `closed with ${left()} s left`);
 });
 
 test('nobody moves before the countdown ends', () => {

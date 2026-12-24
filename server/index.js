@@ -1,5 +1,5 @@
 /** Static files and the race server on one port. Started by start.js. */
-import { createReadStream, statSync } from 'node:fs';
+import { readFile, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { networkInterfaces } from 'node:os';
 import { extname, join, normalize, sep } from 'node:path';
@@ -42,9 +42,12 @@ function serve(req, res) {
   const etag = `"${file.stat.size}-${Math.round(file.stat.mtimeMs)}"`;
   const head = { 'content-type': TYPES[extname(file.full)], 'cache-control': 'no-cache', etag, 'x-content-type-options': 'nosniff' };
   if (req.headers['if-none-match'] === etag) return res.writeHead(304, head).end();
-  res.writeHead(200, { ...head, 'content-length': file.stat.size });
-  if (req.method === 'HEAD') return res.end();
-  createReadStream(file.full).on('error', () => res.destroy()).pipe(res);
+  if (req.method === 'HEAD') return res.writeHead(200, { ...head, 'content-length': file.stat.size }).end();
+  // read whole: the files are small, and a stream would stay open when the download is cut off
+  readFile(file.full, (err, data) => {
+    if (err) return res.writeHead(500).end();
+    res.writeHead(200, { ...head, 'content-length': data.length }).end(data);
+  });
 }
 
 function lanAddresses() {
