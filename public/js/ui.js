@@ -168,7 +168,7 @@ export function buildLobby({ onOpt, onSay, onTeam, onDraw }) {
 /** The people in the room, team by team if there are teams. */
 export function crewList(room, meId) {
   const row = (p) => {
-    const notes = [p.id === meId && 'siz', p.id === room.host && 'otaq sahibi', !p.on && 'əlaqə kəsilib'].filter(Boolean).join(', ');
+    const notes = [p.id === meId && 'siz', p.id === room.host && 'otaq sahibi', !p.on ? 'əlaqə kəsilib' : p.away && 'iclasdadır'].filter(Boolean).join(', ');
     const li = el('li', { className: p.on ? '' : 'off' }, carThumb(p.car, room.teams ? TEAMS[p.team - 1].color : p.color), el('span', {}, p.name, notes ? el('small', { textContent: ` ${notes}` }) : null), el('em', { textContent: String(p.score), title: 'Bu otaqda yığılan xal' }));
     li.dataset.id = p.id;
     return li;

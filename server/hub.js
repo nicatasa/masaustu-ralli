@@ -121,6 +121,7 @@ export class Hub {
     }
     player.ws = ws;
     player.address = ws.address;
+    player.away = msg.away === true; // the spreadsheet stays open over a lost connection, not over a reload
     if (player.room && player.screen !== (msg.tv === true)) { // the tab of a big screen became a player, or the other way round
       this.leave(player);
       this.announce();
@@ -197,6 +198,11 @@ export class Hub {
           room.setOpts(msg);
           this.announce();
         }
+        break;
+      case 'away':
+        if (typeof msg.on !== 'boolean') break;
+        if (room) room.hide(player, msg.on);
+        else player.away = msg.on;
         break;
       case 'team':
         if (room && int(msg.i, 1, 2) !== null) {

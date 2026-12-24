@@ -1,6 +1,6 @@
 /** One room: lobby, the running race and the points table. */
 import { BOT_NAMES, BOT_PACE, botDrive, makeBrain } from '../shared/bots.js';
-import { CARS, COLORS, FILL, LAPS, LEVELS, MAX_PLAYERS, MODES, POINTS, TEAMS } from '../shared/catalog.js';
+import { CARS, COLORS, FILL, LAPS, LEVELS, MAX_PLAYERS, MODES, PHRASES, POINTS, TEAMS } from '../shared/catalog.js';
 import { problem } from '../shared/drawing.js';
 import { DT, USE, addCar, createWorld, packWorld, standings, stepWorld } from '../shared/sim.js';
 import { TRACK_LIST, trackInfo } from '../shared/tracks.js';
@@ -20,6 +20,7 @@ const LOCAL_EVENTS = new Set(['hit', 'bump', 'pad', 'land', 'turbo', 'fall', 'ki
 
 export const cleanName = (v) => (typeof v === 'string' ? v.replace(/[\p{C}<>]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 14).trim() : '');
 
+const ON_A_CALL = PHRASES.indexOf('Call-dayam'); // what the others read when somebody hides the game
 const MATCH_POINTS = { won: 8, draw: 5, lost: 3 }; // and one for every goal
 
 export class Room {
@@ -126,11 +127,22 @@ export class Room {
     if (this.racing) this.sendRace(player);
   }
 
+  /** The boss is coming: a bot drives while a spreadsheet covers the game. Afterwards the browser begins anew. */
+  hide(player, away) {
+    if (away && player.away) return;
+    player.away = away;
+    this.takeSeat(player);
+    this.sync();
+    if (away) this.cast({ t: 'say', id: player.id, i: ON_A_CALL });
+    else if (this.racing) this.sendRace(player);
+  }
+
   /** Fresh input state; if a bot was minding this player's car, give it back. */
   takeSeat(player) {
     Object.assign(player, { queue: [], ack: 0, last: [0, 0], synced: false, silent: 0, late: 0, deep: 0, tapped: 0 });
     const car = this.world?.cars.find((c) => c.id === player.id);
     if (!car) return;
+    if (player.away) return void this.takeOver(car.id);
     car.bot = false;
     this.brains.delete(car.id);
   }
@@ -403,7 +415,7 @@ export class Room {
     this.cast({
       t: 'room', code: this.code, solo: this.solo, host: this.host, opts: this.opts, teams: this.teams(), racing: this.racing, cup: this.cup && !this.racing ? this.cup.state() : null,
       screens: this.audience().length - this.online().length,
-      players: [...this.players.values()].map(({ id, name, car, color, score, team, pad, ws }) => ({ id, name, car, color, score, team, pad, on: !!ws })),
+      players: [...this.players.values()].map(({ id, name, car, color, score, team, pad, away, ws }) => ({ id, name, car, color, score, team, pad, away: !!away, on: !!ws })),
     });
   }
 

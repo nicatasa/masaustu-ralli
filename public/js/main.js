@@ -5,6 +5,7 @@ import { CARS, COLORS, PHRASES, festive, nth } from '../../shared/catalog.js';
 import { GAS, ITEM } from '../../shared/sim.js';
 import { getTrack, trackInfo } from '../../shared/tracks.js';
 import { engineSound, play, setVolume, wakeAudio } from './audio.js';
+import { BossSheet } from './boss.js';
 import { Director } from './director.js';
 import { Editor } from './draw.js';
 import { initInput, isTouch, readInput, releaseAll } from './input.js';
@@ -45,6 +46,7 @@ let meter = null;
 let sound = load('sound', true);
 let closing = 0; // the big screen puts the results away by itself
 const director = new Director();
+const boss = new BossSheet(() => hideGame(false));
 const editor = new Editor((own) => {
   save('own', own);
   net.send({ t: 'opts', own });
@@ -69,7 +71,7 @@ function backdrop(trackId, own) {
   if (!race) view.setTrack(track);
 }
 
-const profile = () => ({ name: me.name, car: me.car, color: me.color, pad: me.pad, tv });
+const profile = () => ({ name: me.name, car: me.car, color: me.color, pad: me.pad, tv, away: boss.open });
 
 /** The address of the game as other people in the office can open it. */
 const home = () => (/^(localhost|127\.|\[::1\])/.test(location.hostname) && urls[0] ? urls[0] : location.origin);
@@ -415,6 +417,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const raw = (now - last) / 1000;
   last = now;
+  if (boss.open) return;
   const dt = Math.min(0.1, raw);
   frames++;
   watchPace(raw);
@@ -461,6 +464,17 @@ function say(i) {
   net.send({ t: 'say', i });
 }
 
+/** The boss is coming: a spreadsheet covers everything and a bot drives, until the key is pressed again. */
+function hideGame(on = !boss.open) {
+  if (tv || on === boss.open) return;
+  boss.show(on);
+  releaseAll();
+  meter?.pause();
+  if (race) race.asleep = true; // when the player is back the server sends the race again
+  net.send({ t: 'away', on });
+  applySound();
+}
+
 /** The host draws a track: the last drawing is a good place to begin. */
 function draw() {
   const { own, track } = room.opts;
@@ -476,7 +490,7 @@ function applyQuality() {
 }
 
 function applySound() {
-  setVolume(sound && !document.hidden ? 0.5 : 0);
+  setVolume(sound && !document.hidden && !boss.open ? 0.5 : 0);
   $('sound').innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/>${sound ? '<path d="M17 9a4 4 0 0 1 0 6M19.5 6.5a8 8 0 0 1 0 11"/>' : '<path d="M17 9l5 6M22 9l-5 6"/>'}</svg>`;
   $('sound').setAttribute('aria-pressed', sound);
 }
@@ -564,6 +578,7 @@ $('enough').onclick = () => {
   else quit();
 };
 $('help').onclick = toggleHelp;
+$('boss').onclick = () => hideGame();
 $('sound').onclick = toggleSound;
 $('quality').onclick = () => {
   quality = { auto: 'high', high: 'low', low: 'auto' }[quality];
@@ -584,6 +599,14 @@ initInput({
     return true;
   },
 });
+
+// before everything else, and also while somebody is typing: there is no time to look where the focus is
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !e.repeat && !document.querySelector('dialog[open]')) hideGame();
+  else if (!boss.open) return;
+  else boss.key(e);
+  e.stopImmediatePropagation(); // the game does not hear the keys that are meant for the sheet
+}, true);
 
 for (const type of ['keydown', 'pointerdown']) addEventListener(type, wakeAudio);
 

@@ -10,8 +10,9 @@ import { makeRng } from '../shared/tracks.js';
 /**
  * A real room and a real browser session joined by a simulated line, on a virtual clock.
  * delay(tick) = how long a message sent at that tick travels, in ticks. Order is kept, as in TCP.
+ * away(tick) = is the game hidden behind the spreadsheet?
  */
-function drive({ delay, seconds = 14, onTick = () => {}, opts = {}, crowd = 0 }) {
+function drive({ delay, seconds = 14, onTick = () => {}, opts = {}, crowd = 0, away = () => false }) {
   const room = new Room('TEST', { records: new Records() });
   const down = [];
   const up = [];
@@ -28,9 +29,19 @@ function drive({ delay, seconds = 14, onTick = () => {}, opts = {}, crowd = 0 })
   const balls = [];
   let race = null;
   let before = null;
+  let hidden = false;
   room.start();
   for (now = 1; now < seconds * 60; now++) {
-    while (up[0]?.at <= now) room.input(player, ...up.shift().data);
+    if (away(now) !== hidden) {
+      hidden = !hidden;
+      if (race) race.asleep = true;
+      post(up, hidden);
+    }
+    while (up[0]?.at <= now) {
+      const { data } = up.shift();
+      if (typeof data === 'boolean') room.hide(player, data);
+      else room.input(player, ...data);
+    }
     room.advance(DT);
     while (down[0]?.at <= now) {
       const m = JSON.parse(down.shift().data);
@@ -90,6 +101,29 @@ test('the paw of the cat and the ringing phone push my car at once, just as the 
   });
   assert.ok(hits >= 3 && calls >= 1, `${hits} hits, ${calls} calls: this shows nothing`);
   assert.ok(r.fix < 20, `corrected by ${r.fix.toFixed(0)}`);
+});
+
+test('after the boss has gone the car reacts at once and prediction matches the server again', () => {
+  const back = 60 * 9;
+  const settled = back + 45; // while the first inputs are on their way the car rolls on, that is corrected softly
+  let steps = 0;
+  let first = 0;
+  let worst = 0;
+  const r = drive({
+    delay: () => 3,
+    seconds: 16,
+    away: (now) => now >= 60 * 6 && now < back,
+    onTick(now, { race, player }) {
+      if (now > back + 12) first = Math.max(first, race.fix);
+      if (now < settled) return;
+      worst = Math.max(worst, race.fix);
+      steps++;
+      assert.ok(player.synced, `no input is played ${now - back} ticks after the return`);
+    },
+  });
+  assert.ok(steps > 300 && !r.race.asleep);
+  assert.ok(first < 44, `thrown ${first} units at the return, more than a car length`);
+  assert.ok(worst < 1, `corrected by ${worst}`);
 });
 
 test('a 200 ms pause does not throw the own car around', () => {

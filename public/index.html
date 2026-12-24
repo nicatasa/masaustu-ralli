@@ -113,6 +113,7 @@
   <button id="quit">Çıx</button>
   <button id="restart" title="Yenidən başla (Y)">Yenidən</button>
   <button id="help" aria-label="İdarəetmə" title="İdarəetmə (H)">?</button>
+  <button id="boss" aria-label="Müdir gəlir" title="Müdir gəlir! (Esc)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M3 5h18v14H3zM3 10h18M3 14.5h18M9 5v14M15 5v14"/></svg></button>
   <button id="sound" aria-label="Səs" title="Səs (M)"></button>
   <button id="quality" title="Qrafika"></button>
   <button id="full" aria-label="Tam ekran" title="Tam ekran"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
@@ -136,6 +137,7 @@
     <dt><kbd>R</kbd></dt><dd>yola qayıt</dd>
     <dt><kbd>1</kbd>- <kbd>8</kbd></dt><dd>tez söz at</dd>
     <dt><kbd>M</kbd> <kbd>H</kbd></dt><dd>səs, bu pəncərə</dd>
+    <dt><kbd>Esc</kbd></dt><dd>müdir gəlir! Ekrana cədvəl çıxır, maşını bot sürür. Qayıtmaq üçün yenə Esc</dd>
   </dl>
   <h3>Canlı masa</h3>
   <p>Yolda qırmızı halqa görünürsə, qaçın: pişik pəncəsini ora vuracaq. Zəng gələn telefon isə titrəyib maşınları itələyir.</p>
@@ -153,6 +155,8 @@
   <div class="seg" id="drawTables" role="group" aria-label="Masa"></div>
   <footer><button class="plain" id="drawDice">Təsadüfi yol</button><button class="big" id="drawUse">Bu yolda yarışaq</button></footer>
 </dialog>
+
+<div id="sheet" class="boss" hidden></div>
 
 <p id="toast" class="toast" role="alert" hidden></p>
 <p id="offline" class="offline" hidden>Serverlə əlaqə kəsildi. Yenidən qoşulur…</p>

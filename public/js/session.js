@@ -159,6 +159,7 @@ export class Race extends Session {
     this.stale = 0;
     this.fix = 0; // size of the last correction, for the network read-out
     this.fixBall = 0;
+    this.asleep = false; // hidden behind the spreadsheet: a bot drives, and a new race comes when the player is back
   }
 
   get me() {
@@ -171,6 +172,7 @@ export class Race extends Session {
   }
 
   frame(dt) {
+    if (this.asleep) return;
     // after a pause many snapshots arrive together; only the newest matters
     if (this.incoming) this.reconcile(this.incoming);
     this.incoming = null;
