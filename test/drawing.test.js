@@ -6,7 +6,7 @@ import { Room } from '../server/room.js';
 import { BOT_PACE, botDrive, makeBrain } from '../shared/bots.js';
 import { MAX_POINTS, invent, problem, tidy } from '../shared/drawing.js';
 import { DT, addCar, createWorld, stepWorld, wrapAngle } from '../shared/sim.js';
-import { SPACING, TRACK_LIST, getTrack, makeRng } from '../shared/tracks.js';
+import { SPACING, TRACK_LIST, getTrack, makeRng, sampleLoop } from '../shared/tracks.js';
 import { connectTo, office, person, playRoom } from './player.js';
 
 const circuits = TRACK_LIST.filter((t) => !t.arena).map((t) => t.id);
@@ -113,13 +113,18 @@ test('the server believes nothing that a browser would not send', () => {
     { p: p.map((v) => v + 0.5), th: 'desk' }, { p: p.map(String), th: 'desk' }, { p: Array(9).fill(p).flat(), th: 'desk' }, { p: [5000, ...p.slice(1)], th: 'desk' }, { p: [-3, ...p.slice(1)], th: 'desk' }, { p: [null, ...p.slice(1)], th: 'desk' }, { p: zigzag, th: 'desk' }];
   for (const own of bad) assert.equal(typeof problem(own), 'string', `accepted ${JSON.stringify(own)?.slice(0, 60)}`);
   assert.equal(problem(good), null);
-  // the same place again and again: no road, or one without holes
-  const a = p.slice(0, 2);
-  for (const again of [[...a, ...a, ...a, ...p.slice(0, 180), ...a], [...p.slice(0, 80), ...a, ...a, ...a, ...a, ...a, ...p.slice(80, 160)], Array(40).fill(a).flat()]) {
-    const own = { p: again, th: 'desk' };
-    if (problem(own)) continue;
-    for (const s of getTrack('own', own).line) assert.ok(Number.isFinite(s.x + s.y + s.a), JSON.stringify(s));
+});
+
+test('a drawing may stay at one place for a while, the road has no holes there', () => {
+  const { p } = invent(makeRng(3), 'desk');
+  const points = Array.from({ length: p.length / 2 }, (_, i) => [p[i * 2] * 10, p[i * 2 + 1] * 10]);
+  const [a] = points;
+  for (const drawn of [[a, a, a, ...points, a], points.toSpliced(20, 0, ...Array(5).fill(points[20]))]) { // around the start and on the way
+    const line = sampleLoop(drawn);
+    assert.ok(line.length > 100);
+    for (const s of line) assert.ok(Number.isFinite(s.x + s.y + s.a), JSON.stringify(s));
   }
+  assert.equal(typeof problem({ p: Array(40).fill(p.slice(0, 2)).flat(), th: 'desk' }), 'string');
 });
 
 test('server and browser build the same track once, and old drawings are forgotten', () => {

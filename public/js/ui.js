@@ -271,7 +271,7 @@ export function showRoom(room, meId, link) {
 }
 
 export function lobbySay(id, text) {
-  for (const li of document.querySelectorAll(`[data-id="${id}"]`)) {
+  for (const li of document.querySelectorAll(`.people [data-id="${id}"]`)) {
     li.querySelector('q')?.remove();
     const q = el('q', { textContent: text });
     li.querySelector('span').append(' ', q);

@@ -1,7 +1,7 @@
 /** Connections, rooms and the clock that drives every running race. */
 import { randomUUID } from 'node:crypto';
 import { WebSocketServer } from 'ws';
-import { CARS, COLORS, MAX_PLAYERS, PHRASES } from '../shared/catalog.js';
+import { CARS, COLORS, MAX_PLAYERS, PHRASES, nth } from '../shared/catalog.js';
 import { Room, cleanName, randomCar } from './room.js';
 import { Solo } from './solo.js';
 import { LATE_MS } from './stalls.js';
@@ -234,7 +234,7 @@ export class Hub {
         const n = ['fps', 'slow', 'frame', 'gaps', 'gap', 'ping', 'frameAt', 'gapAt'].map((k) => int(msg[k], 0, 1e6));
         if (!room || n.includes(null)) break;
         const [fps, slow, frame, gaps, gap, ping, frameAt, gapAt] = n;
-        console.log(`[${room.code}] ${player.name}: ${fps} fps | kompüter: ${slow} yavaş kadr, ən uzunu ${frame} ms${slow ? ` (${frameAt}-ci saniyədə)` : ''} | şəbəkə: ${gaps} fasilə, ən uzunu ${gap} ms${gaps ? ` (${gapAt}-ci saniyədə)` : ''}, ping ən çox ${ping} ms`);
+        console.log(`[${room.code}] ${player.name}: ${fps} fps | kompüter: ${slow} yavaş kadr, ən uzunu ${frame} ms${slow ? ` (${nth(frameAt)} saniyədə)` : ''} | şəbəkə: ${gaps} fasilə, ən uzunu ${gap} ms${gaps ? ` (${nth(gapAt)} saniyədə)` : ''}, ping ən çox ${ping} ms`);
         break;
       }
       case 'ping':

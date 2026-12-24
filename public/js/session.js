@@ -77,7 +77,7 @@ class Session {
     return this.world.cars.map((c) => {
       const l = this.look.get(c.id);
       return {
-        ...this.place(c, l), id: c.id, vx: c.vx, vy: c.vy, drift: c.drift, charge: c.charge, boost: c.boost, spin: c.spin, slow: c.slow, meet: c.meet, shield: c.shield, inv: c.inv, fall: c.fall,
+        ...this.place(c, l), id: c.id, vx: c.vx, vy: c.vy, drift: c.drift, charge: c.charge, boost: c.boost, spin: c.spin, slow: c.slow, meet: c.meet, team: c.team, shield: c.shield, inv: c.inv, fall: c.fall,
         name: l.name, model: l.model, color: l.color, bot: l.bot, crown: l.crown, me: c.id === this.meId, hidden: !!c.out, bomb: bomb.id === c.id ? bomb.fuse : 0, say: l.sayFor > 0 ? l.say : '',
       };
     });

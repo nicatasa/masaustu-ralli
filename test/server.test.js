@@ -180,7 +180,7 @@ test('a race report reaches the log with clean numbers', async () => {
   }
   const mine = lines.filter((l) => String(l).includes('Ölçü'));
   assert.equal(mine.length, 1);
-  assert.match(mine[0], /58 fps.*140 ms \(12-ci.*410 ms \(30-ci.*25 ms/);
+  assert.match(mine[0], /58 fps.*140 ms \(12-ci.*410 ms \(30-cu.*25 ms/);
 });
 
 test('the race of the day is private: not in the list, not open to a code, and its result reaches the front page', async () => {

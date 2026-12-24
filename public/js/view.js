@@ -224,8 +224,9 @@ export class View {
     cam.y = clamp(cam.y, hh, track.h);
   }
 
-  tag(text, me) {
-    const key = `${text}|${me}`;
+  /** color: of the team, because some cars have a white roof. */
+  tag(text, me, color = '') {
+    const key = `${text}|${me}|${color}`;
     let t = this.tags.get(key);
     if (t) return t;
     const px = Math.max(11, Math.round(this.whole ? this.canvas.height / 52 : 14 * this.scale));
@@ -233,10 +234,12 @@ export class View {
     this.ctx.font = font;
     t = makeCanvas(this.ctx.measureText(text).width + px, px * 1.55);
     const c = t.getContext('2d');
-    c.fillStyle = me ? '#ffc21f' : 'rgba(22,30,58,.78)';
     c.beginPath();
     c.roundRect(0, 0, t.width, t.height, px * 0.4);
-    c.fill();
+    for (const fill of me ? ['#ffc21f'] : color ? [color, 'rgba(22,30,58,.25)'] : ['rgba(22,30,58,.78)']) {
+      c.fillStyle = fill;
+      c.fill();
+    }
     c.font = font;
     c.fillStyle = me ? '#1a2340' : '#ffffff';
     c.textAlign = 'center';
@@ -427,13 +430,14 @@ export class View {
     if (p.fall > 0) return;
     const x = X(p.x);
     let y = Y(p.y) - (p.z * K + 40) * s;
+    const team = p.team ? p.color : '';
     if (this.whole && p.name && !p.bot) {
-      const t = this.tag(p.name, p.me);
+      const t = this.tag(p.name, p.me, team);
       const top = this.spot(p.id, x, Y(p.y), t);
       ctx.drawImage(t, Math.round(x - t.width / 2), Math.round(top));
       y = Math.min(y, top);
     } else if (p.name && !this.whole) {
-      const t = this.tag(p.name, p.me);
+      const t = this.tag(p.name, p.me, team);
       ctx.drawImage(t, Math.round(x - t.width / 2), Math.round(y - t.height));
       y -= t.height + 3 * s;
     }
