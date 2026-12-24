@@ -1,6 +1,6 @@
 /** One room: lobby, the running race and the points table. */
 import { BOT_NAMES, BOT_PACE, botDrive, makeBrain } from '../shared/bots.js';
-import { CARS, COLORS, FILL, LAPS, LEVELS, MAX_PLAYERS, MODES, PHRASES, POINTS, TEAMS, carsLeft, teamPoints } from '../shared/catalog.js';
+import { CARS, COLORS, FILL, LAPS, LEVELS, MAX_PLAYERS, MODES, PHRASES, POINTS, TEAMS, carsLeft, cleanName, teamPoints } from '../shared/catalog.js';
 import { problem } from '../shared/drawing.js';
 import { DT, USE, addCar, createWorld, packWorld, standings, stepWorld } from '../shared/sim.js';
 import { TRACK_LIST, trackInfo } from '../shared/tracks.js';
@@ -17,8 +17,6 @@ const LATE_RESYNC = 20; // this many late inputs in a row: the line got slower f
 const LINGER = 2.5;
 const SILENT_TICKS = 30; // half a second without input (hidden tab): let go of the pedals
 const LOCAL_EVENTS = new Set(['hit', 'bump', 'pad', 'land', 'turbo', 'fall', 'kick', 'paw', 'wave']); // browsers predict these themselves
-
-export const cleanName = (v) => (typeof v === 'string' ? v.replace(/[\p{C}<>]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 14).trim() : '');
 
 const ON_A_CALL = PHRASES.indexOf('Call-dayam'); // what the others read when somebody hides the game
 const MATCH_POINTS = { won: 8, draw: 5, lost: 3 }; // and one for every goal
@@ -165,9 +163,9 @@ export class Room {
     this.brains.set(id, makeBrain());
   }
 
+  /** Whoever came first leads the room. While their line is down the next one does. */
   fixHost() {
-    const on = this.online();
-    if (!on.some((p) => p.id === this.host)) this.host = on[0]?.id ?? 0;
+    this.host = this.online()[0]?.id ?? 0;
   }
 
   setOpts(next) {

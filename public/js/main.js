@@ -1,7 +1,7 @@
 /** Ties everything together: screens, the socket and the frame loop. */
 import { CAT } from '../../shared/alive.js';
 import { MATCH } from '../../shared/ball.js';
-import { CARS, COLORS, PHRASES, festive, nth } from '../../shared/catalog.js';
+import { CARS, COLORS, PHRASES, cleanName, festive, nth } from '../../shared/catalog.js';
 import { GAS, ITEM } from '../../shared/sim.js';
 import { getTrack, trackInfo } from '../../shared/tracks.js';
 import { engineSound, play, setVolume, wakeAudio } from './audio.js';
@@ -13,7 +13,7 @@ import { Meter } from './meter.js';
 import { Net } from './net.js';
 import { Demo, Race } from './session.js';
 import { showScreen } from './tv.js';
-import { $, banner, buildColors, buildHelp, buildLobby, buildTabs, drawGarage, drawMap, lobbySay, markColor, resetHud, showCup, showDay, showNews, showPause, showResults, showRoom, showRooms, showTargets, toast, updateHud, winner } from './ui.js';
+import { $, banner, buildColors, buildHelp, buildLobby, buildTabs, cover, drawGarage, drawMap, lobbySay, markColor, resetHud, showCup, showDay, showNews, showPause, showResults, showRoom, showRooms, showTargets, toast, updateHud, winner } from './ui.js';
 import { View } from './view.js';
 
 const load = (k, d) => {
@@ -35,7 +35,7 @@ const HOME = festive() ? 'ny' : 'desk'; // the table behind the front page
 const query = new URLSearchParams(location.search);
 let tv = query.has('tv'); // this page is the big screen of a room: it shows everything and drives nothing
 // pad: the picture is on the big screen, this phone only steers
-const me = { given: 0, name: load('name', ''), car: pick('car', CARS), color: pick('color', COLORS), pad: query.has('pult') };
+const me = { given: 0, name: cleanName(load('name', '')), car: pick('car', CARS), color: pick('color', COLORS), pad: query.has('pult') };
 // a television is nobody, even if this tab has just driven in the same race
 Object.defineProperty(me, 'id', { get: () => (tv ? null : me.given) });
 let room = null;
@@ -86,8 +86,8 @@ const profile = () => ({ name: me.name, car: me.car, color: me.color, pad: me.pa
 /** The address of the game as other people in the office can open it. */
 const home = () => (/^(localhost|127\.|\[::1\])/.test(location.hostname) && urls[0] ? urls[0] : location.origin);
 
-/** Loading the page again leads back to the same place. */
-const setAddress = () => history.replaceState(null, '', `${location.pathname}${tv ? '?tv' : me.pad ? '?pult' : ''}${room ? `#${room.code}` : ''}`);
+/** Loading the page again leads back to the same place. The room of a run alone has no address. */
+const setAddress = () => history.replaceState(null, '', `${location.pathname}${tv ? '?tv' : me.pad ? '?pult' : ''}${room && !room.solo ? `#${room.code}` : ''}`);
 
 /** Is this phone a controller now? Without a big screen it needs its own picture. */
 const remote = () => me.pad && room?.screens > 0;
@@ -136,14 +136,15 @@ const net = new Net({
     rooms: (m) => showRooms(m.l, join, watch),
     room(m) {
       const stopped = room?.cup && !m.cup && !m.racing;
+      if (m.code !== room?.code) cover(false); // a link was opened while the results of another room were shown
       room = { ...m, at: performance.now() };
       forgetInvite();
-      if (m.solo) return; // no lobby: the run starts at once
       setAddress();
+      if (m.solo) return; // no lobby: the run starts at once
       if (!m.racing && race) race = demo = null; // the race we were showing no longer exists
       if (tv) showScreen(m, home());
       else showRoom(m, me.id, `${home()}/#${m.code}`);
-      if (m.host !== me.id) editor.close();
+      if (m.host !== me.id) stopDrawing();
       if (!m.racing) backdrop(m.cup?.next ?? m.opts.track, m.opts.own); // else the race itself follows at once
       demo?.liven(m.opts.alive);
       if (!race) screen(tv ? 'tv' : 'lobby');
@@ -151,12 +152,12 @@ const net = new Net({
       if (m.cup && $('results').hidden) showCup(m.cup, me.id, m); // the page was loaded again
       if (m.cup) showPause(room, me.id, 0);
       if (stopped) {
-        $('results').hidden = true;
+        cover(false);
         toast('Kubok dayandırıldı.');
       }
     },
     race(m) {
-      $('results').hidden = true;
+      cover(false);
       $('helpBox').close();
       editor.close();
       if (!race) releaseAll(); // else the connection was lost for a moment: same race, same keys down
@@ -177,7 +178,7 @@ const net = new Net({
       screen('race');
       if (m.cup && race.world.time < -3) banner(`${nth(m.cup.n)} yarış: ${trackInfo(m.track).name}`, 1100);
       if (m.helped) banner('Bu cəhd sayılmır, yenidən başlayın', 3000);
-      if (!race.me && !tv) banner('Yarış gedir, növbətiyə qoşulacaqsınız', 3000);
+      if (!race.me && !tv && !remote()) banner('Yarış gedir, növbətiyə qoşulacaqsınız', 3000); // a controller says it all the time
     },
     s(m) {
       if (!race) return;
@@ -206,7 +207,7 @@ const net = new Net({
       arrange();
       if (m.cup) showCup(m.cup, me.id, m);
       else showResults(m, me.id);
-      if (tv && !m.cup?.next) closing = setTimeout(() => ($('results').hidden = true), 20_000);
+      if (tv && !m.cup?.next) closing = setTimeout(() => cover(false), 20_000);
       if (m.cup && !m.cup.next) return; // the podium has its own sounds
       if (m.score ? m.rows.find((r) => r.id === me.id)?.team === winner(m.score) : m.rows[0]?.id === me.id) play('win');
     },
@@ -244,12 +245,20 @@ function leaveRoom() {
   race = null;
   tv = false;
   setAddress();
-  $('results').hidden = true;
-  editor.close();
+  cover(false);
+  stopDrawing();
   arrange();
   if (demo) view.setTrack(demo.world.track);
   else backdrop(HOME);
   screen('home');
+}
+
+/** The room has another leader now, or is gone. The drawing is there again when the window opens the next time. */
+function stopDrawing() {
+  if (!$('drawBox').open) return;
+  if (editor.own) save('own', editor.own);
+  editor.close();
+  toast('Otağı indi başqası idarə edir. Çəkdiyiniz yol yadda saxlanıldı.');
 }
 
 /* ---------- race moments ---------- */
@@ -261,8 +270,9 @@ let golden = false;
 
 const nameOf = (id) => race.look.get(id)?.name ?? '';
 const carOf = (id) => race.world.cars.find((c) => c.id === id);
+/** Is it in the picture, or just beside it? */
 const close = (o) => {
-  const t = race.target();
+  const t = tv && !view.whole ? director.last : race.target();
   return !!(o && t) && Math.hypot(o.x - t.x, o.y - t.y) < 750;
 };
 const near = (id) => view.whole || (remote() ? id === me.id : close(carOf(id)));
@@ -478,7 +488,7 @@ function frame(now) {
     countdown();
     matchMoments();
     raceSounds();
-    if (frames % 6 === 0) updateHud(race);
+    if (frames % 6 === 0) updateHud(race, remote());
     if (frames % 4 === 0) drawMap(race);
   } else if (document.body.dataset.screen === 'home' && frames % 2 === 0) {
     garageAngle += dt * 1.1;
@@ -497,7 +507,7 @@ function changeProfile(next) {
   net.send({ t: 'profile', ...profile() });
 }
 
-const saveName = () => changeProfile({ name: $('name').value.trim() });
+const saveName = () => changeProfile({ name: cleanName($('name').value) });
 
 function say(i) {
   wakeAudio();
@@ -507,6 +517,7 @@ function say(i) {
 /** The boss is coming: a spreadsheet covers everything and a bot drives, until the key is pressed again. */
 function hideGame(on = !boss.open) {
   if (tv || on === boss.open) return;
+  if (on) document.activeElement?.blur(); // or typing on the sheet would press a button of the game or change a name
   boss.show(on);
   releaseAll();
   meter?.pause();
@@ -609,11 +620,11 @@ $('copy').onclick = async () => {
 };
 $('again').onclick = () => {
   if (room?.cup) return net.send({ t: 'start' });
-  $('results').hidden = true;
+  cover(false);
   if (!room) daily(); // after the race of the day there is no room to go back to
 };
 $('enough').onclick = () => {
-  if (!room?.cup) $('results').hidden = true;
+  if (!room?.cup) cover(false);
   else if (room.host === me.id) net.send({ t: 'stop' });
   else quit();
 };

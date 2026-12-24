@@ -126,7 +126,7 @@ export function showNews({ records, daily, week }, name) {
 function showWeek({ table, last, crown }, name) {
   if (last) {
     $('weekTitle').textContent = `Çempion: ${last.name}`;
-    $('weekNote').textContent = `Keçən həftə ${last.pts} xal yığdı, tac indi onun maşınındadır.`;
+    $('weekNote').textContent = `Çempion olduğu həftə ${last.pts} xal yığdı, tac indi onun maşınındadır.`;
   } else {
     $('weekTitle').textContent = crown ? `Lider: ${crown}` : 'Tac sahibsizdir';
     $('weekNote').textContent = crown ? 'Tac indi ondadır. Həftəni kim birinci bitirsə, tac ona qalacaq.' : 'Həftəni birinci bitirən maşınında tac gəzdirəcək.';
@@ -314,7 +314,7 @@ export function resetHud(race) {
   sidesOf($('sums'));
   $('board').hidden = !race.world.ball;
   const mine = race.msg.roster.find((r) => r.id === race.meId);
-  $('mine').replaceChildren(...(mine ? [carThumb(mine.car, mine.color), mine.name] : []));
+  $('mine').replaceChildren(...(mine ? [carThumb(mine.car, mine.color), el('span', { textContent: mine.name })] : []));
   document.body.dataset.mode = race.world.mode;
   for (const id of ['place', 'placeOf', 'lap', 'clock', 'watching']) set(id, '');
   $('banner').classList.remove('show');
@@ -385,7 +385,17 @@ function showPlaces(race) {
   }
 }
 
-export function updateHud(race) {
+/** For whoever does not drive at the moment. pad: this phone has no picture, only buttons. */
+function watchText(race, pad) {
+  const { me } = race;
+  if (race.driving) return '';
+  if (me?.fin) return 'Finiş! Qalanları gözləyirik.';
+  if (pad) return me ? 'Çıxdınız. Sonunu böyük ekranda izləyin.' : 'Oyun gedir, böyük ekrana baxın. Növbətiyə qoşulacaqsınız.';
+  const seen = !race.world.ball && race.look.get(race.target()?.id);
+  return seen ? `İzləyirsiniz: ${seen.name}. ← → ilə dəyişin.` : '';
+}
+
+export function updateHud(race, pad) {
   const { world, look, me, meId } = race;
   const { solo } = race.msg;
   const list = race.ranking();
@@ -393,9 +403,8 @@ export function updateHud(race) {
   else showPlaces(race);
   showItem(race.driving ? me.item : 0);
   $('slot').hidden = !race.driving || !world.items;
-  const watched = !race.driving && !world.ball && look.get(race.target()?.id);
-  set('watching', watched && !solo ? (me?.fin ? 'Finiş! Qalanları gözləyirik.' : `İzləyirsiniz: ${watched.name}. ← → ilə dəyişin.`) : '');
   if (solo) return;
+  set('watching', watchText(race, pad));
 
   const order = $('order');
   while (order.children.length < list.length) order.append(el('li', {}, el('i'), el('span'), el('b')));
@@ -449,6 +458,12 @@ export function drawMap(race) {
 
 /* ---------- results, help, messages ---------- */
 
+/** The results lie on a page. What is under them is out of reach for the keyboard too. */
+export function cover(on) {
+  $('results').hidden = !on;
+  for (const page of document.querySelectorAll('main')) page.inert = on;
+}
+
 /** After a run in the race of the day: my time and today's table. */
 export function showDay({ track, car, time, helped, run, best, record, table }, name) {
   const { place, better } = run ?? {};
@@ -462,7 +477,7 @@ export function showDay({ track, car, time, helped, run, best, record, table }, 
     note = `Ən yaxşınız ${formatTime(run.best)} qalır, ${nth(place)} yer.`;
   } else if (helped) {
     title = 'Bu cəhd sayılmadı';
-    note = 'Yarış vaxtı əlaqə kəsildi və maşını bir müddət bot sürdü.';
+    note = 'Yarışın bir hissəsində maşını bot sürdü, ona görə vaxt cədvələ düşmür.';
   } else if (time) {
     title = `Vaxtınız ${formatTime(time)}`;
     note = 'Yarış vaxtı gün dəyişdi. Yeni günün yarışı artıq açıqdır.';
@@ -476,7 +491,7 @@ export function showDay({ track, car, time, helped, run, best, record, table }, 
   resultButtons('Yenidən sür', 'Ana səhifə');
   $('podium').hidden = true;
   showVersus();
-  $('results').hidden = false;
+  cover(true);
 }
 
 /** Without a text there is no button. */
@@ -519,7 +534,7 @@ export function showCup(cup, meId, { teams, ...msg }) {
     $('awards').replaceChildren();
     resultButtons('Otağa qayıt', '');
   }
-  $('results').hidden = false;
+  cover(true);
   if (!cup.next) showPodium($('podium'), cup.table);
 }
 
@@ -569,7 +584,7 @@ export function showResults(msg, meId) {
     return resultRow(r, msg.mode === 'ball' ? '' : String(i + 1), r.id === meId, [info, ...recordMark(r)], r.pts ? `+${r.pts}` : '');
   }));
   showAwards(msg);
-  $('results').hidden = false;
+  cover(true);
 }
 
 function showAwards({ awards = [], rows }) {
@@ -577,7 +592,7 @@ function showAwards({ awards = [], rows }) {
     const { name, color } = rows.find((r) => r.id === a.id);
     const medal = el('i', { textContent: '★' });
     medal.style.background = COLORS[color];
-    return el('li', {}, medal, el('b', { textContent: AWARDS[a.k].name }), el('span', { textContent: name }), el('small', { textContent: AWARDS[a.k].text(a) }));
+    return el('li', {}, medal, el('p', {}, el('b', { textContent: AWARDS[a.k].name }), el('span', { textContent: name }), ' ', el('small', { textContent: AWARDS[a.k].text(a) })));
   }));
 }
 

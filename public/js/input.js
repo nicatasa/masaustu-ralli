@@ -15,8 +15,13 @@ let active = () => false;
 
 /** The thumb that steers a phone controller: { id, x, mid }. */
 let stick = null;
+let plate = null; // what it lies on
 export const STICK = 38; // pixels from the middle to full steering
 const bend = () => (stick ? (stick.x - stick.mid) / STICK : 0);
+function thumb(next) {
+  stick = next;
+  plate?.style.setProperty('--steer', bend());
+}
 
 export const isTouch = matchMedia('(pointer: coarse)').matches;
 
@@ -57,28 +62,24 @@ export function initInput({ isActive, onKey }) {
   pads.addEventListener('contextmenu', (e) => e.preventDefault());
 
   // eyes are on the big screen, not on the thumb: any touch steers at once, and the middle comes along with the thumb
-  const plate = document.getElementById('stick');
-  const move = (next) => {
-    stick = next;
-    plate.style.setProperty('--steer', bend());
-  };
+  plate = document.getElementById('stick');
   plate.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     const { left, width } = plate.getBoundingClientRect();
-    move({ id: e.pointerId, x: e.clientX, mid: e.clientX + (e.clientX < left + width / 2 ? STICK : -STICK) });
+    thumb({ id: e.pointerId, x: e.clientX, mid: e.clientX + (e.clientX < left + width / 2 ? STICK : -STICK) });
   });
   addEventListener('pointermove', (e) => {
-    if (stick?.id === e.pointerId) move({ ...stick, x: e.clientX, mid: Math.min(e.clientX + STICK, Math.max(e.clientX - STICK, stick.mid)) });
+    if (stick?.id === e.pointerId) thumb({ ...stick, x: e.clientX, mid: Math.min(e.clientX + STICK, Math.max(e.clientX - STICK, stick.mid)) });
     else if (held.has(e.pointerId)) press(e.pointerId, under(e));
   });
   for (const t of ['pointerup', 'pointercancel']) addEventListener(t, (e) => {
     held.delete(e.pointerId);
-    if (stick?.id === e.pointerId) move(null);
+    if (stick?.id === e.pointerId) thumb(null);
   });
 }
 
 export function releaseAll() {
-  stick = null;
+  thumb(null);
   held.clear();
   tapped.clear();
 }

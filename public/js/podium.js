@@ -47,8 +47,8 @@ const bookPicture = ([title, color, hw]) => picture(hw * 2 + 20, DEEP * 2 + RISE
 });
 
 /** Every office has a cup, so this is the cup: a golden coffee mug with two handles. */
-const mugPicture = () => picture(130, 120, (ctx) => {
-  ctx.translate(0, -26);
+const mugPicture = () => picture(210, 190, (ctx) => {
+  ctx.translate(0, -66);
   ctx.strokeStyle = '#c98d0a';
   ctx.lineWidth = 8;
   for (const s of [-1, 1]) {
@@ -105,7 +105,7 @@ function plan(best) {
     const top = FLOOR - books.length * RISE;
     const landed = at + books.length * 0.16 + 0.12;
     things.push([carPicture(driver), x - (place ? 0 : 26), top - 10, landed, place ? 'land' : 'win']);
-    if (!place) things.push([mugPicture(), x + 104, top - 22, landed + 0.3, 'land']);
+    if (!place) things.push([mugPicture(), x + 104, top + 18, landed + 0.3, 'land']);
     tags.push([`${place + 1}. ${driver.name}`, x, top - DEEP * 2 - 62, landed + FALL, fill]);
   }
   return { things, tags };
@@ -123,7 +123,7 @@ export function showPodium(canvas, best) {
   const start = performance.now();
   let before = 0;
   const frame = (now) => {
-    if (mine !== run || !canvas.isConnected || canvas.hidden) return;
+    if (mine !== run || !canvas.offsetParent) return; // a newer one, or nobody sees it any more
     const t = calm.matches ? 99 : (now - start) / 1000;
     ctx.clearRect(0, 0, W, H);
     rr(ctx, 0, FLOOR - 70, W, H, 0, '#d3dff5');

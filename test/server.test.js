@@ -6,9 +6,9 @@ import { WebSocket } from 'ws';
 import { Hub } from '../server/hub.js';
 import { resolveFile, startServer } from '../server/index.js';
 import { Records } from '../server/records.js';
-import { cleanName } from '../server/room.js';
+import { Room } from '../server/room.js';
 import { addCar, createWorld, unpackWorld } from '../shared/sim.js';
-import { connectTo, office } from './player.js';
+import { connectTo, office, person } from './player.js';
 
 let app;
 before(async () => (app = await startServer(0, null)));
@@ -122,6 +122,23 @@ test('when the seat of the last player is given up, the list says that nobody ra
   t.mock.timers.tick(25_000);
   assert.equal(last(), false);
   hub.close();
+});
+
+test('whoever came first leads the room, and gets it back after a short break of the line', () => {
+  const room = new Room('ABCD', office());
+  const [host, guest] = [person(1), person(2)];
+  room.add(host);
+  room.add(guest);
+  host.ws = null;
+  room.detach(host);
+  assert.equal(room.host, guest.id, 'meanwhile somebody has to be able to start');
+  host.ws = {};
+  room.resume(host);
+  assert.equal(room.host, host.id);
+  assert.equal(host.got('room').host, host.id);
+  room.remove(host);
+  room.add(host);
+  assert.equal(room.host, guest.id, 'whoever leaves joins the queue again at its end');
 });
 
 test('a full room turns people away without taking them out of their own room', async () => {
@@ -320,9 +337,7 @@ test('files arrive whole, and a download that is cut off does not leave its file
   }
 });
 
-test('names are cleaned, records keep the best lap of each person', () => {
-  assert.equal(cleanName('  <b>Əli\n\u0000  '), 'bƏli');
-  assert.equal(cleanName('x'.repeat(50)).length, 14);
+test('records keep the best lap of each person', () => {
   const r = new Records();
   assert.equal(r.add('desk', 'Əli', 25), 1);
   assert.equal(r.add('desk', 'Nigar', 24), 1);

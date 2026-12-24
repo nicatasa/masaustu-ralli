@@ -1,8 +1,8 @@
 /** Connections, rooms and the clock that drives every running race. */
 import { randomUUID } from 'node:crypto';
 import { WebSocketServer } from 'ws';
-import { CARS, COLORS, MAX_PLAYERS, PHRASES, nth } from '../shared/catalog.js';
-import { Room, cleanName, randomCar } from './room.js';
+import { CARS, COLORS, MAX_PLAYERS, PHRASES, cleanName, nth } from '../shared/catalog.js';
+import { Room, randomCar } from './room.js';
 import { Solo } from './solo.js';
 import { LATE_MS } from './stalls.js';
 

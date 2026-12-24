@@ -9,6 +9,9 @@ export function nth(n) {
 /** The New Year table stands behind the menu from the middle of December to the middle of January. */
 export const festive = (date = new Date()) => (date.getMonth() === 11 && date.getDate() >= 15) || (date.getMonth() === 0 && date.getDate() <= 15);
 
+/** What is left of a name that somebody typed. The browser needs the same result to find its own rows in the tables. */
+export const cleanName = (v) => (typeof v === 'string' ? v.replace(/[\p{C}<>]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 14).trim() : '');
+
 export const CARS = [
   { id: 'yeddi', name: 'Yeddi' },
   { id: 'badimcan', name: 'Badımcan taksi' },

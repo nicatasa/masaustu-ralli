@@ -7,6 +7,7 @@ const listeners = {};
 const stickListeners = {};
 const listen = (type, f) => (listeners[type] ??= []).push(f);
 let finger = null; // the touch button under it
+let knob = '0'; // how far the knob on the steering pad of a phone is bent
 globalThis.addEventListener = listen;
 globalThis.matchMedia = () => ({ matches: false });
 globalThis.navigator ??= {};
@@ -14,7 +15,7 @@ globalThis.document = {
   activeElement: null,
   addEventListener() {},
   querySelector: () => ({ addEventListener: listen }),
-  getElementById: () => ({ addEventListener: (type, f) => (stickListeners[type] = f), getBoundingClientRect: () => ({ left: 0, width: 300 }), style: { setProperty() {} } }),
+  getElementById: () => ({ addEventListener: (type, f) => (stickListeners[type] = f), getBoundingClientRect: () => ({ left: 0, width: 300 }), style: { setProperty: (_, v) => (knob = String(v)) } }),
   elementFromPoint: () => ({ closest: () => finger && { dataset: { hold: finger } } }),
 };
 const { STICK, initInput, readInput, releaseAll } = await import('../public/js/input.js');
@@ -98,8 +99,10 @@ test('the steering pad of a phone controller: a touch steers like a button, slid
   assert.equal(touch('pointermove', 10, 4), 0.5, 'another finger does not steer');
   assert.equal(touch('pointerup', 0), 0);
   assert.equal(touch('pointerdown', 200), 1); // the right half
-  releaseAll();
+  assert.equal(knob, '1');
+  releaseAll(); // a call, or the screen was locked: the thumb comes up unseen
   assert.equal(readInput().steer, 0);
+  assert.equal(knob, '0', 'the knob shows how the car steers');
 });
 
 test('on a phone the steering buttons also switch the car that is being watched', () => {
