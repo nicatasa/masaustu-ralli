@@ -136,20 +136,23 @@ test('with nobody ahead the item stays in the hand until there is somebody', () 
   }
 });
 
-test('a lap with such a jump is no record, the next one is', () => {
-  const { world, use, run } = convoy(2, { laps: 5 });
-  const [rival, me] = world.cars;
-  const n = world.track.line.length;
-  Object.assign(rival, on(world, n + 3), { lapDone: 1 });
-  Object.assign(me, on(world, n - 20));
-  use(me, ITEM.swap);
-  assert.deepEqual([me.lapDone, me.best], [1, 0], 'over the line, but not driven');
-  for (const [c, lap] of [[me, 2], [rival, 2], [rival, 3]]) {
-    world.time += 30;
-    Object.assign(c, on(world, lap * n));
-    run(DT, 0);
-    assert.equal(c.lapDone, lap);
-    assert.equal(c.best > 0, c === me || lap === 3, 'whoever was thrown back has to drive a whole lap as well');
+test('only a lap that was driven from line to line is a record', () => {
+  for (const lap of [0, 1]) {
+    const { world, use, run } = convoy(2, { laps: 5 });
+    const [rival, me] = world.cars;
+    const n = world.track.line.length;
+    Object.assign(rival, on(world, lap * n + n / 2), { lapDone: lap });
+    Object.assign(me, on(world, lap * n + n - 20), { total: lap * n - 20, lapDone: lap - 1 });
+    use(me, ITEM.swap);
+    assert.deepEqual([me.lapDone, me.best], [lap, 0], 'over the line, but not driven');
+    for (const [next, whole] of [[lap + 1, false], [lap + 2, true]])
+      for (const c of [me, rival]) {
+        world.time += 30;
+        Object.assign(c, on(world, next * n));
+        run(DT, 0);
+        assert.equal(c.lapDone, next);
+        assert.equal(c.best > 0, whole, `${c === me ? 'thrown ahead' : 'thrown back'}, line ${next} after line ${lap}`);
+      }
   }
 });
 

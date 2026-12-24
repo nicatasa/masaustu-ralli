@@ -63,7 +63,7 @@ export function addCar(world, id, slot, total, pace = 1, team = 0) {
     steer: 0, keys: 0, was: 0,
     drift: 0, charge: 0, boost: 0, spin: 0, slow: 0, meet: 0, shield: 0, inv: 0, fall: 0,
     item: 0, idx: s.idx, total: s.idx - n, lost: 0, pace,
-    fin: 0, out: 0, lapDone: -1, lapAt: 0, moved: false, best: 0, bot: false, team, goals: 0,
+    fin: 0, out: 0, lapDone: -1, lapAt: 0, moved: 0, best: 0, bot: false, team, goals: 0,
   };
   world.cars.push(car);
   if (world.ball) kickOff(world);
@@ -326,10 +326,10 @@ function rival(world, c, item) {
   return world.cars.filter(free).sort((a, b) => way(a) - way(b)).at(item === ITEM.swap && !world.ball ? -1 : 0);
 }
 
-/** Two cars exchange everything that belongs to their place. What is left of this lap counts, but not as a record. */
+/** Two cars exchange everything that belongs to their place. For both the next record can only be a whole lap again. */
 function trade(world, c, o) {
   for (const k of ['x', 'y', 'z', 'vx', 'vy', 'vz', 'a', 'idx', 'total']) [c[k], o[k]] = [o[k], c[k]];
-  for (const one of [c, o]) Object.assign(one, { drift: 0, charge: 0, lost: 0, moved: true });
+  for (const one of [c, o]) Object.assign(one, { drift: 0, charge: 0, lost: 0, moved: world.tick });
   emit(world, { e: 'swap', id: c.id, to: o.id, k: world.tick });
 }
 
@@ -449,7 +449,7 @@ const RULES = {
       const whole = !c.moved;
       c.lapDone = lap;
       c.lapAt = world.time;
-      c.moved = false;
+      if (c.moved !== world.tick) c.moved = 0; // else it was thrown over the line, and the lap that begins now is a short one
       if (lap === 0) continue; // crossed the start line for the first time
       if (whole) c.best = c.best ? Math.min(c.best, took) : took;
       emit(world, { e: 'lap', id: c.id, n: lap, s: took });
