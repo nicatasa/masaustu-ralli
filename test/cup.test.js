@@ -128,6 +128,24 @@ test('bots make room when more people come than there are places', () => {
   assert.equal(room.roster.filter((r) => r.bot).length, 1);
 });
 
+test('when the last one leaves and only a television is still there, the next ones begin anew', () => {
+  const { room, people: [a, b] } = lobby(['A', 'B'], { teams: true });
+  const tv = person(9);
+  room.show(tv);
+  room.start();
+  finish(room);
+  room.remove(a);
+  assert.ok(room.cup && room.sums.some(Boolean), 'B is still there');
+  room.remove(b);
+  assert.deepEqual([room.cup, room.sums, tv.got('room').cup], [null, [0, 0], null]);
+  // in the middle of a race too
+  room.add(a);
+  room.start();
+  assert.ok(tv.got('room').racing);
+  room.remove(a);
+  assert.deepEqual([room.busy, tv.got('room').racing], [false, false]);
+});
+
 test('only between two races the host can stop the cup, and only then the options open again', () => {
   const hub = new Hub(office());
   const [host, guest] = [person(1), person(2)];

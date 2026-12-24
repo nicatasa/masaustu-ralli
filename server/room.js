@@ -109,6 +109,10 @@ export class Room {
     this.screens.delete(player);
     Object.assign(player, { room: null, screen: false });
     this.takeOver(player.id);
+    if (!this.players.size) { // only a television may still be here: the next ones begin anew
+      this.world = this.cup = null;
+      this.sums = [0, 0];
+    }
     this.fixHost();
     this.sync();
   }
