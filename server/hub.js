@@ -139,7 +139,7 @@ export class Hub {
     player.bye = setTimeout(() => {
       this.leave(player);
       this.players.delete(player.token);
-    }, COMEBACK_MS);
+    }, COMEBACK_MS).unref(); // the process may end without waiting for them
     this.announce();
   }
 

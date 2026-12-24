@@ -105,8 +105,8 @@ class Session {
 
 /** Bots racing behind the menu; also a preview of the chosen track. */
 export class Demo extends Session {
-  constructor(trackId, mode) {
-    const world = createWorld({ trackId, mode, laps: 999, items: true, alive: true });
+  constructor(trackId, mode, own) {
+    const world = createWorld({ trackId, own, mode, laps: 999, items: true, alive: true });
     const team = (i) => (world.ball ? 1 + (i % 2) : 0);
     const roster = Array.from({ length: 6 }, (_, i) => ({ id: i + 1, name: '', car: i % CARS.length, color: TEAMS[team(i) - 1]?.color ?? i, bot: true }));
     super(world, roster, 0);
@@ -144,7 +144,7 @@ export class Demo extends Session {
 
 export class Race extends Session {
   constructor(msg, meId, send, readInput) {
-    const world = createWorld({ trackId: msg.track, mode: msg.mode, laps: msg.laps, items: msg.items, authority: false });
+    const world = createWorld({ trackId: msg.track, own: msg.own, mode: msg.mode, laps: msg.laps, items: msg.items, authority: false });
     msg.roster.forEach((r, i) => addCar(world, r.id, i, msg.roster.length, 1, r.team));
     super(world, msg.roster, meId);
     unpackWorld(world, msg.snap);

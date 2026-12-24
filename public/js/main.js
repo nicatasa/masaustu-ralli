@@ -3,9 +3,10 @@ import { CAT } from '../../shared/alive.js';
 import { MATCH } from '../../shared/ball.js';
 import { CARS, COLORS, PHRASES, festive, nth } from '../../shared/catalog.js';
 import { GAS, ITEM } from '../../shared/sim.js';
-import { TRACK_LIST, getTrack } from '../../shared/tracks.js';
+import { getTrack, trackInfo } from '../../shared/tracks.js';
 import { engineSound, play, setVolume, wakeAudio } from './audio.js';
 import { Director } from './director.js';
+import { Editor } from './draw.js';
 import { initInput, isTouch, readInput, releaseAll } from './input.js';
 import { Meter } from './meter.js';
 import { Net } from './net.js';
@@ -44,6 +45,10 @@ let meter = null;
 let sound = load('sound', true);
 let closing = 0; // the big screen puts the results away by itself
 const director = new Director();
+const editor = new Editor((own) => {
+  save('own', own);
+  net.send({ t: 'opts', own });
+});
 
 await Promise.all([document.fonts.load("20px 'Paytone One'", 'AƏ'), document.fonts.load('700 20px Onest', 'aə')]).catch(() => {});
 const view = new View($('game'));
@@ -56,10 +61,12 @@ function screen(name) {
   if (name !== 'race') engineSound(null);
 }
 
-function backdrop(trackId) {
-  if (demo?.world.track.id === trackId) return;
-  demo = new Demo(trackId, TRACK_LIST.find((t) => t.id === trackId).arena ?? 'race');
-  if (!race) view.setTrack(getTrack(trackId));
+/** own: the drawing, if the track is a drawn one. */
+function backdrop(trackId, own) {
+  const track = getTrack(trackId, own);
+  if (demo?.world.track === track) return;
+  demo = new Demo(trackId, trackInfo(trackId).arena ?? 'race', own);
+  if (!race) view.setTrack(track);
 }
 
 const profile = () => ({ name: me.name, car: me.car, color: me.color, pad: me.pad, tv });
@@ -118,7 +125,8 @@ const net = new Net({
       if (!m.racing && race) race = demo = null; // the race we were showing no longer exists
       if (tv) showScreen(m, home());
       else showRoom(m, me.id, `${home()}/#${m.code}`);
-      if (!m.racing) backdrop(m.cup?.next ?? m.opts.track); // else the race itself follows at once
+      if (m.host !== me.id) editor.close();
+      if (!m.racing) backdrop(m.cup?.next ?? m.opts.track, m.opts.own); // else the race itself follows at once
       demo?.liven(m.opts.alive);
       if (!race) screen(tv ? 'tv' : 'lobby');
       arrange();
@@ -132,6 +140,7 @@ const net = new Net({
     race(m) {
       $('results').hidden = true;
       $('helpBox').close();
+      editor.close();
       if (!race) releaseAll(); // else the connection was lost for a moment: same race, same keys down
       document.activeElement?.blur();
       race = new Race(m, me.id, net.send, readInput);
@@ -148,7 +157,7 @@ const net = new Net({
       document.body.classList.toggle('unarmed', !m.items);
       if (m.solo) showTargets(race.ghosts, me.name);
       screen('race');
-      if (m.cup && race.world.time < -3) banner(`${nth(m.cup.n)} yarış: ${TRACK_LIST.find((t) => t.id === m.track).name}`, 1100);
+      if (m.cup && race.world.time < -3) banner(`${nth(m.cup.n)} yarış: ${trackInfo(m.track).name}`, 1100);
       if (m.helped) banner('Bu cəhd sayılmır, yenidən başlayın', 3000);
       if (!race.me && !tv) banner('Yarış gedir, növbətiyə qoşulacaqsınız', 3000);
     },
@@ -218,6 +227,7 @@ function leaveRoom() {
   tv = false;
   setAddress();
   $('results').hidden = true;
+  editor.close();
   arrange();
   if (demo) view.setTrack(demo.world.track);
   else backdrop(HOME);
@@ -451,6 +461,12 @@ function say(i) {
   net.send({ t: 'say', i });
 }
 
+/** The host draws a track: the last drawing is a good place to begin. */
+function draw() {
+  const { own, track } = room.opts;
+  editor.open(own ?? load('own', null), track, { car: me.car, color: COLORS[me.color] });
+}
+
 function applyQuality() {
   const slow = Date.now() - load('slow', 0) < 24 * 3600_000;
   view.setQuality(quality === 'low' || (quality === 'auto' && slow) ? 'low' : 'high');
@@ -597,7 +613,7 @@ addEventListener('resize', () => {
 });
 
 buildColors((color) => changeProfile({ color }));
-buildLobby({ onOpt: (o) => net.send({ t: 'opts', ...o }), onSay: say, onTeam: (i) => net.send({ t: 'team', i }) });
+buildLobby({ onOpt: (o) => net.send({ t: 'opts', ...o }), onSay: say, onTeam: (i) => net.send({ t: 'team', i }), onDraw: draw });
 buildHelp();
 $('name').value = me.name;
 markColor(me.color);

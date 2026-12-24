@@ -1,8 +1,9 @@
 /** One room: lobby, the running race and the points table. */
 import { BOT_NAMES, BOT_PACE, botDrive, makeBrain } from '../shared/bots.js';
 import { CARS, COLORS, FILL, LAPS, LEVELS, MAX_PLAYERS, MODES, POINTS, TEAMS } from '../shared/catalog.js';
+import { problem } from '../shared/drawing.js';
 import { DT, USE, addCar, createWorld, packWorld, standings, stepWorld } from '../shared/sim.js';
-import { TRACK_LIST } from '../shared/tracks.js';
+import { TRACK_LIST, trackInfo } from '../shared/tracks.js';
 import { Tally } from './awards.js';
 import { Cup, shuffle } from './cup.js';
 import { Stalls } from './stalls.js';
@@ -29,7 +30,7 @@ export class Room {
     this.players = new Map();
     this.screens = new Set(); // big screens: they see everything and drive nothing
     this.host = 0;
-    this.opts = { track: 'desk', mode: 'race', laps: 3, fill: 6, level: 'normal', items: true, teams: false, alive: true, names: ['', ''] };
+    this.opts = { track: 'desk', own: null, mode: 'race', laps: 3, fill: 6, level: 'normal', items: true, teams: false, alive: true, names: ['', ''] };
     this.circuit = 'desk'; // to come back to after an arena
     this.world = null;
     this.cup = null; // from its first race to its last
@@ -149,7 +150,8 @@ export class Room {
 
   setOpts(next) {
     const o = { ...this.opts };
-    if (TRACK_LIST.some((t) => t.id === next.track)) o.track = next.track;
+    if (next.own && !problem(next.own)) Object.assign(o, { own: { p: next.own.p, th: next.own.th }, track: 'own' });
+    else if (TRACK_LIST.some((t) => t.id === next.track) || (next.track === 'own' && o.own)) o.track = next.track;
     if (MODES.some((m) => m.id === next.mode)) o.mode = next.mode;
     if (LAPS.includes(next.laps)) o.laps = next.laps;
     if (FILL.includes(next.fill)) o.fill = next.fill;
@@ -157,13 +159,13 @@ export class Room {
     for (const k of ['items', 'teams', 'alive']) if (typeof next[k] === 'boolean') o[k] = next[k];
     if (Array.isArray(next.names) && next.names.length === 2) o.names = next.names.map(cleanName);
     // an arena belongs to one mode: the track follows the mode, or the mode the track
-    const { arena } = TRACK_LIST.find((t) => t.id === o.track);
+    const { arena } = trackInfo(o.track);
     const home = TRACK_LIST.find((t) => t.arena === o.mode);
     if (arena ? arena !== o.mode : home) {
-      if (next.track && !next.mode) o.mode = arena ?? 'race';
+      if ((next.track || next.own) && !next.mode) o.mode = arena ?? 'race';
       else o.track = home?.id ?? this.circuit;
     }
-    if (!TRACK_LIST.find((t) => t.id === o.track).arena) this.circuit = o.track;
+    if (!trackInfo(o.track).arena) this.circuit = o.track;
     this.opts = o;
     this.sync();
   }
@@ -220,9 +222,9 @@ export class Room {
 
   /** The cars in the order of the start grid. */
   begin(roster) {
-    const { track, mode, laps, items, alive, level } = this.opts;
+    const { track, own, mode, laps, items, alive, level } = this.opts;
     this.roster = roster;
-    this.world = createWorld({ trackId: this.cup?.next ?? track, mode: this.cup ? 'race' : mode, laps, items, alive });
+    this.world = createWorld({ trackId: this.cup?.next ?? track, own, mode: this.cup ? 'race' : mode, laps, items, alive });
     this.stalls = new Stalls();
     this.brains.clear();
     const [lo, hi] = BOT_PACE[level];
@@ -241,7 +243,7 @@ export class Room {
 
   raceMsg() {
     const { track, mode, laps, items } = this.world;
-    return { t: 'race', track: track.id, mode, laps, items, roster: this.roster, snap: packWorld(this.world), cup: this.cup && { n: this.cup.done + 1, of: this.cup.tracks.length } };
+    return { t: 'race', track: track.id, own: track.own, mode, laps, items, roster: this.roster, snap: packWorld(this.world), cup: this.cup && { n: this.cup.done + 1, of: this.cup.tracks.length } };
   }
 
   sendRace(player) {
@@ -374,7 +376,7 @@ export class Room {
       const player = this.players.get(c.id);
       const pts = this.worth(c, i);
       if (player) player.score += pts;
-      const clean = !r.bot && !c.helped && c.best > 0;
+      const clean = !r.bot && !c.helped && c.best > 0 && !world.track.own;
       return { id: c.id, name: r.name, car: r.car, color: r.color, bot: r.bot, time: c.fin, out: c.out, best: c.best, pts, record: clean ? Infinity : 0, team: r.team, goals: c.goals };
     });
     // the fastest lap first: only one of them can be the new record

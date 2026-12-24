@@ -159,6 +159,13 @@ const DEFS = [
 /** arena: the only mode that is played there; circuits serve all the others. */
 export const TRACK_LIST = DEFS.map(({ id, name, note, arena = null }) => ({ id, name, note, arena }));
 
+/** The circuit that the host has drawn, see drawing.js. It stands in no list and has no records. */
+const OWN = { id: 'own', name: 'Öz trekimiz', note: 'Yolu otaq sahibi çəkib. Burada dövrə rekordu yazılmır.', arena: null };
+export const OWN_WIDTH = 170;
+export const DESK = { w: 3400, h: 2200 }; // the size of all circuits
+
+export const trackInfo = (id) => (id === OWN.id ? OWN : TRACK_LIST.find((t) => t.id === id));
+
 export function makeRng(seed) {
   let s = seed >>> 0;
   return () => {
@@ -170,7 +177,7 @@ export function makeRng(seed) {
 }
 
 /** Closed Catmull-Rom through the control points, resampled to equal steps. */
-function sampleLoop(pts) {
+export function sampleLoop(pts) {
   const fine = [];
   const n = pts.length;
   for (let i = 0; i < n; i++) {
@@ -274,8 +281,48 @@ function roadMask(def, line) {
   return { mask, cols, rows };
 }
 
+/**
+ * The things on a drawn road: jumps and arrows where it is straight, boxes all around the lap. Places are given as in DEFS,
+ * as parts of the lap.
+ */
+function furnish(line) {
+  const n = line.length;
+  const turn = (i, count) => {
+    let sum = 0;
+    for (let k = 0; k < count; k++) sum += Math.abs(Math.atan2(Math.sin(line[(i + k + 1) % n].a - line[(i + k) % n].a), Math.cos(line[(i + k + 1) % n].a - line[(i + k) % n].a)));
+    return sum;
+  };
+  const taken = [];
+  const apart = (i, j) => Math.min(Math.abs(i - j), n - Math.abs(i - j));
+  const free = (i, gap) => i > 6 && i < n - 24 && taken.every((j) => apart(i, j) > gap); // behind the line stands the start grid
+  const straightest = (count, most, gap) => {
+    const best = line.map((_, i) => i).filter((i) => free(i, gap)).sort((a, b) => turn(a, count) - turn(b, count) || a - b)[0];
+    if (best === undefined || turn(best, count) > most) return [];
+    taken.push(best);
+    return [[best / n, 0]];
+  };
+  const ramps = straightest(18, 0.5, 0);
+  const pads = [straightest(14, Infinity, 16), straightest(14, 0.8, n / 6), straightest(14, 0.8, n / 6)].flat();
+  const rows = Math.min(6, Math.max(2, Math.round(n / 75)));
+  const boxes = Array.from({ length: rows }, (_, k) => {
+    const wish = Math.round(((k + 0.6) / rows) * n);
+    for (let d = 0; d < n; d++) for (const i of [wish + d, wish - d]) if (free(i, 5)) return taken.push(i), i / n;
+    return 0.5;
+  });
+  return { ramps, pads, boxes };
+}
+
+/** A drawing on the table of one of the circuits: { p: [x, y, x, y, ...] in tens of units, th: the id of that circuit }. */
+function ownDef({ p, th }) {
+  const { scatter: things, edge, grip } = DEFS.find((d) => d.id === th);
+  const pts = Array.from({ length: p.length / 2 }, (_, i) => [p[i * 2] * 10, p[i * 2 + 1] * 10]);
+  const seed = p.reduce((s, v) => (Math.imul(s, 31) + v) >>> 0, 7);
+  return { ...OWN, ...DESK, theme: th, edge, grip, seed, pts, width: OWN_WIDTH, slicks: [], blocks: [], scatter: things };
+}
+
 function build(def) {
   const line = def.arena ? [] : sampleLoop(def.pts);
+  if (def.id === OWN.id) Object.assign(def, furnish(line));
   const n = line.length;
   const at = (f, off = 0) => {
     const s = line[Math.round(f * n) % n];
@@ -304,7 +351,21 @@ function build(def) {
 }
 
 const cache = new Map();
-export function getTrack(id) {
+const drawn = new Map(); // the last few drawings
+const KEEP_DRAWN = 8;
+
+function ownTrack(own) {
+  const key = `${own.th} ${own.p}`;
+  const track = drawn.get(key) ?? { ...build(ownDef(own)), own };
+  drawn.delete(key);
+  drawn.set(key, track); // the newest one is the last
+  if (drawn.size > KEEP_DRAWN) drawn.delete(drawn.keys().next().value);
+  return track;
+}
+
+/** The same track is built once. own: the drawing, for the track 'own'; it has to be checked before. */
+export function getTrack(id, own) {
+  if (id === OWN.id) return ownTrack(own);
   if (!cache.has(id)) {
     const def = DEFS.find((d) => d.id === id);
     if (!def) throw new Error(`Unknown track: ${id}`);

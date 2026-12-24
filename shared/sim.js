@@ -41,8 +41,8 @@ export const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 /** Same team: own weapons do nothing to them. */
 export const ally = (a, b) => a.team > 0 && a.team === b.team;
 
-export function createWorld({ trackId, mode = 'race', laps = 3, items = true, alive = false, rng = Math.random, authority = true }) {
-  const track = getTrack(trackId);
+export function createWorld({ trackId, own, mode = 'race', laps = 3, items = true, alive = false, rng = Math.random, authority = true }) {
+  const track = getTrack(trackId, own);
   return {
     track, mode, laps, items, rng, authority,
     tick: 0, time: -COUNTDOWN, cars: [], ents: [], boxes: track.boxes.map(() => 0),

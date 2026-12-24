@@ -2,12 +2,13 @@
 import { MATCH } from '../../shared/ball.js';
 import { AWARDS, CARS, COLORS, FILL, LAPS, LEVELS, MODES, PHRASES, TEAMS, nth, teamPoints } from '../../shared/catalog.js';
 import { ITEM, timeLeft } from '../../shared/sim.js';
-import { TRACK_LIST, getTrack } from '../../shared/tracks.js';
+import { TRACK_LIST, getTrack, trackInfo } from '../../shared/tracks.js';
 import { drawOutline } from './bake.js';
 import { drawCar } from './cars.js';
 import { ITEM_NAMES, itemCanvas } from './icons.js';
 import { makeCanvas } from './paint.js';
 import { showPodium } from './podium.js';
+import { PAINT } from './props.js';
 
 export const $ = (id) => document.getElementById(id);
 
@@ -19,7 +20,7 @@ export function el(tag, props = {}, ...kids) {
 }
 
 export const formatTime = (s) => (s >= 60 ? `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}` : s.toFixed(2));
-const trackName = (id) => TRACK_LIST.find((t) => t.id === id)?.name ?? '';
+const trackName = (id) => trackInfo(id)?.name ?? '';
 const modeName = (id) => MODES.find((m) => m.id === id)?.name ?? '';
 
 const thumbs = new Map();
@@ -111,7 +112,31 @@ const segment = (id, options, key) => {
 
 const EXTRAS = [['items', 'Silahlar'], ['teams', 'Komanda'], ['alive', 'Canlı masa']]; // what can be switched on and off
 
-export function buildLobby({ onOpt, onSay, onTeam }) {
+/** The card of the track that the host draws: the drawing, or a pencil that has just begun. */
+function sketch(own) {
+  const card = $('tracks').querySelector('[data-value=own] canvas');
+  const key = own ? `${own.th} ${own.p}` : 'none';
+  if (card.dataset.shows === key) return;
+  card.dataset.shows = key;
+  const ctx = card.getContext('2d');
+  ctx.clearRect(0, 0, card.width, card.height);
+  if (own) return void drawOutline(ctx, getTrack('own', own), card.width, card.height, '#1a2340', null, 9);
+  ctx.beginPath();
+  ctx.moveTo(96, 92);
+  ctx.bezierCurveTo(150, 128, 206, 74, 160, 40);
+  ctx.bezierCurveTo(118, 8, 24, 14, 20, 62);
+  ctx.bezierCurveTo(18, 92, 44, 104, 66, 98);
+  Object.assign(ctx, { lineWidth: 9, lineCap: 'round', strokeStyle: '#8f9cbd' });
+  ctx.setLineDash([1, 17]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.translate(108, 60);
+  ctx.scale(0.72, 0.72);
+  PAINT.pencil(ctx, { hw: 70, hh: 9, h: 8, a: 2.35 }, () => 0);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+}
+
+export function buildLobby({ onOpt, onSay, onTeam, onDraw }) {
   setOpt = onOpt;
   setTeam = onTeam;
   segment('modes', MODES.map((m) => [m.id, m.name]), 'mode');
@@ -129,10 +154,11 @@ export function buildLobby({ onOpt, onSay, onTeam }) {
     input.style.borderColor = COLORS[TEAMS[i].color];
     input.onchange = () => setOpt({ names: sides.map((s) => s.value) });
   });
-  $('tracks').replaceChildren(...TRACK_LIST.map((t) => {
+  $('tracks').replaceChildren(...[...TRACK_LIST, trackInfo('own')].map((t) => {
     const c = makeCanvas(200, 130);
-    drawOutline(c.getContext('2d'), getTrack(t.id), 200, 130, '#1a2340', null, 9);
-    const b = el('button', { type: 'button', onclick: () => setOpt({ track: t.id }) }, c, t.name);
+    const own = t.id === 'own';
+    if (!own) drawOutline(c.getContext('2d'), getTrack(t.id), 200, 130, '#1a2340', null, 9);
+    const b = el('button', { type: 'button', onclick: () => (own ? onDraw() : setOpt({ track: t.id })) }, c, t.name);
     b.dataset.value = t.id;
     return b;
   }));
@@ -165,7 +191,7 @@ export function showRoom(room, meId, link) {
   const host = room.host === meId;
   const { opts } = room;
   const mode = MODES.find((m) => m.id === opts.mode);
-  const { arena, note } = TRACK_LIST.find((t) => t.id === opts.track);
+  const { arena, note } = trackInfo(opts.track);
   $('lobby').classList.toggle('guest', !host);
   $('roomCode').textContent = room.code;
   $('link').value = link;
@@ -186,9 +212,10 @@ export function showRoom(room, meId, link) {
     if (input !== document.activeElement) input.value = name; // somebody may be typing
   });
   // only what can be chosen in this mode: its arena, or the circuits
-  for (const b of $('tracks').children) b.hidden = TRACK_LIST.find((t) => t.id === b.dataset.value).arena !== arena;
+  for (const b of $('tracks').children) b.hidden = trackInfo(b.dataset.value).arena !== arena;
+  sketch(opts.own);
   $('modeNote').textContent = mode.note;
-  $('trackNote').textContent = note;
+  $('trackNote').textContent = host && opts.track === 'own' ? 'Yolu dəyişmək üçün üstünə basın. Burada dövrə rekordu yazılmır.' : note;
   $('lapsGroup').hidden = !['race', 'cup'].includes(opts.mode);
   $('start').textContent = `${whatStarts(room)} başlat`;
   $('start').hidden = !host;
@@ -336,10 +363,10 @@ export function drawMap(race) {
   const c = $('map');
   const ctx = c.getContext('2d');
   const { track, bomb } = race.world;
-  if (mapCache.id !== track.id) {
+  if (mapCache.track !== track) {
     mapCache.img = makeCanvas(c.width, c.height);
     mapCache.to = drawOutline(mapCache.img.getContext('2d'), track, c.width, c.height, '#ffffff', 'rgba(0,0,0,.35)', 6);
-    mapCache.id = track.id;
+    mapCache.track = track;
   }
   ctx.clearRect(0, 0, c.width, c.height);
   ctx.drawImage(mapCache.img, 0, 0);

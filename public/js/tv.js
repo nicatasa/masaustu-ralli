@@ -1,6 +1,6 @@
 /** The big screen between two races: how to join, who is here and what comes next. */
 import { MODES } from '../../shared/catalog.js';
-import { TRACK_LIST } from '../../shared/tracks.js';
+import { trackInfo } from '../../shared/tracks.js';
 import { qr } from './qr.js';
 import { $, crewList, whoStarts } from './ui.js';
 
@@ -28,7 +28,7 @@ export function showScreen(room, home) {
   $('tvHome').textContent = home.replace('http://', '');
   $('tvMode').textContent = mode.name;
   const laps = ['race', 'cup'].includes(mode.id) ? `, ${opts.laps} dövrə` : '';
-  $('tvTrack').textContent = `${TRACK_LIST.find((t) => t.id === opts.track).name}${laps}`;
+  $('tvTrack').textContent = `${trackInfo(opts.track).name}${laps}`;
   $('tvPlayers').replaceChildren(...crewList(room, 0));
   $('tvWait').textContent = players.length ? whoStarts(room) : 'Hələ heç kim qoşulmayıb. Oyunu birinci qoşulan idarə edəcək.';
 }

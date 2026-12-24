@@ -146,6 +146,14 @@
   <form method="dialog"><button class="big">Aydındır</button></form>
 </dialog>
 
+<dialog id="drawBox" class="draw">
+  <header><h2>Öz trekinizi çəkin</h2><button class="plain" id="drawClose">Bağla</button></header>
+  <canvas id="drawing" role="img" aria-label="Masa: yolu siçanla və ya barmaqla burada çəkin"></canvas>
+  <p id="drawNote" class="hint" role="status"></p>
+  <div class="seg" id="drawTables" role="group" aria-label="Masa"></div>
+  <footer><button class="plain" id="drawDice">Təsadüfi yol</button><button class="big" id="drawUse">Bu yolda yarışaq</button></footer>
+</dialog>
+
 <p id="toast" class="toast" role="alert" hidden></p>
 <p id="offline" class="offline" hidden>Serverlə əlaqə kəsildi. Yenidən qoşulur…</p>
 </body>
