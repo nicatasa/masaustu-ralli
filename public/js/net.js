@@ -1,5 +1,6 @@
 /** One socket that reconnects by itself and gives the same seat back after a reload. */
 const KEY = 'ralli.token';
+const OF_ROOM = new Set(['room', 'race', 's', 'ev', 'say', 'results']);
 
 export class Net {
   constructor({ profile, on, onState }) {
@@ -8,6 +9,7 @@ export class Net {
     this.onState = onState;
     this.tries = 0;
     this.ping = 0;
+    this.leaving = false;
     this.open();
     setInterval(() => this.send({ t: 'ping', c: Math.round(performance.now()) }), 2000);
   }
@@ -24,6 +26,9 @@ export class Net {
       const m = JSON.parse(e.data);
       if (m.t === 'welcome') sessionStorage.setItem(KEY, m.token);
       if (m.t === 'pong') this.ping = Math.round(performance.now() - m.c);
+      if (m.t === 'rooms') this.leaving = false; // only people without a room get the list
+      if (this.leaving && m.t === 'welcome') this.leave(); // there was no connection when we left
+      if (this.leaving && OF_ROOM.has(m.t)) return;
       this.on[m.t]?.(m);
     };
     ws.onclose = (e) => {
@@ -31,6 +36,12 @@ export class Net {
       this.onState(false);
       setTimeout(() => this.open(), Math.min(4000, 400 * 2 ** this.tries++));
     };
+  }
+
+  /** Out of the room. Until the server hears it, messages of this room are still on the way: nobody wants them any more. */
+  leave() {
+    this.leaving = true;
+    this.send({ t: 'leave' });
   }
 
   send = (m) => {

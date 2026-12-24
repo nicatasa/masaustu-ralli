@@ -21,14 +21,14 @@ function drawCode(canvas, text) {
 
 /** home: the address of the game for other devices in the office. */
 export function showScreen(room, home) {
-  const { opts, players } = room;
+  const { opts, players, cup } = room; // cup: only between two of its races
   const mode = MODES.find((m) => m.id === opts.mode);
   for (const id of ['tvQr', 'hudQr']) drawCode($(id), `${home}/?pult#${room.code}`);
   for (const id of ['tvCode', 'hudCode']) $(id).textContent = room.code;
   $('tvHome').textContent = home.replace('http://', '');
   $('tvMode').textContent = mode.name;
   const laps = ['race', 'cup'].includes(mode.id) ? `, ${opts.laps} dövrə` : '';
-  $('tvTrack').textContent = `${trackInfo(opts.track).name}${laps}`;
+  $('tvTrack').textContent = `${trackInfo(cup?.next ?? opts.track).name}${laps}`;
   $('tvPlayers').replaceChildren(...crewList(room, 0));
-  $('tvWait').textContent = players.length ? whoStarts(room) : 'Hələ heç kim qoşulmayıb. Oyunu birinci qoşulan idarə edəcək.';
+  $('tvWait').textContent = cup ? '' : players.length ? whoStarts(room) : 'Hələ heç kim qoşulmayıb. Oyunu birinci qoşulan idarə edəcək.';
 }

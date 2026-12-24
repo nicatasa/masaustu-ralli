@@ -580,7 +580,7 @@ $('restart').onclick = () => net.send({ t: 'daily' });
 $('carPrev').onclick = () => changeProfile({ car: (me.car + CARS.length - 1) % CARS.length });
 $('carNext').onclick = () => changeProfile({ car: (me.car + 1) % CARS.length });
 const quit = () => {
-  net.send({ t: 'leave' });
+  net.leave();
   leaveRoom();
 };
 $('leave').onclick = $('quit').onclick = quit;
