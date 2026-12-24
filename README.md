@@ -55,7 +55,7 @@ New-NetFirewallRule -DisplayName "Masaustu Ralli" -Direction Inbound -Protocol T
 
 1. Adınızı yazın, maşın və rəng seçin, "Oyna" düyməsini basın. Açıq otaq varsa ora düşürsünüz, yoxdursa yenisi açılır.
 2. Dəvət linkini dostlara göndərin.
-3. Otaq sahibi rejimi və treki seçib yarışı başladır.
+3. Otaq sahibi, yəni ora birinci gələn, rejimi və treki seçib yarışı başladır. Əlaqəsi kəsilsə, qayıdana qədər onu növbəti adam əvəz edir.
 
 | Düymə | Nə edir |
 | --- | --- |

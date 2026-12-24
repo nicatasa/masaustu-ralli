@@ -402,7 +402,6 @@ kbd { font: 700 13px Onest, sans-serif; background: var(--mist); border-radius: 
 .tv[data-mode=ball] .order li::before { display: none; }
 /* the results lie on the table, between the code and the list */
 .tv .results { background: none; padding: 1.4vh 19.2vw 1.4vh 25.2vw; }
-.tv .results .sheet { overflow: hidden; }
 .tv #podium { width: min(100%, 430px); margin-inline: auto; }
 .tv .results .sheet:has(#resultRows li:nth-child(7)) { width: 100%; }
 .tv #resultRows:has(li:nth-child(7)) { display: grid; grid: repeat(var(--rows), auto) / auto-flow minmax(0, 1fr); column-gap: 26px; --rows: 4; --car: 50px; }
