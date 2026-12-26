@@ -170,6 +170,9 @@ Oyunda hesab və parol yoxdur: ünvanı bilən hər kəs qoşula bilər. Söyü�
 
 Serverin sahibi üçün gizli ünvanda admin səhifəsi var, necə açıldığı [docs/DEPLOY.md](docs/DEPLOY.md) faylındadır.
 
-## Şriftlər
+## Lisenziya
 
-[Onest](https://fonts.google.com/specimen/Onest) və [Paytone One](https://fonts.google.com/specimen/Paytone+One), SIL Open Font License 1.1.
+Oyunun kodu [MIT](LICENSE) lisenziyası ilə açıqdır: istifadə etmək, dəyişmək və paylamaq olar, müəllif qeydi saxlanmalıdır.
+
+Şriftlərin öz lisenziyası var:
+[Onest](https://fonts.google.com/specimen/Onest) və [Paytone One](https://fonts.google.com/specimen/Paytone+One), SIL Open Font License 1.1. Mətnləri `public/fonts/` qovluğundadır.
