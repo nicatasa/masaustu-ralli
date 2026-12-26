@@ -4,7 +4,7 @@ import { ROOT, startServer } from './index.js';
 
 const port = Number(process.env.PORT) || 5050;
 try {
-  const app = await startServer(port, join(ROOT, 'data', 'records.json'));
+  const app = await startServer(port, join(ROOT, 'data', 'records.json'), process.env.HOST || undefined);
   console.log(`\n  Masaüstü Ralli işləyir\n\n  Bu kompüterdə:  http://localhost:${app.port}`);
   for (const url of app.urls) console.log(`  Dostlar üçün:   ${url}`);
   console.log('');

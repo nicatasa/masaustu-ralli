@@ -61,7 +61,13 @@ Sonra brauzerdə açın: `http://SERVER_IP:5050`
 
 ## Subdomain və HTTPS (Nginx)
 
-Serverdə başqa saytlar da varsa, oyun öz subdomain-ində onların yanında işləyə bilər. DNS-də subdomain üçün serverin IP-sinə `A` yazısı əlavə edin. Bu halda 2-ci addım lazım deyil: `5050` portunu internetə açmayın.
+Serverdə başqa saytlar da varsa, oyun öz subdomain-ində onların yanında işləyə bilər. DNS-də subdomain üçün serverin IP-sinə `A` yazısı əlavə edin. Bu halda 2-ci addım lazım deyil. Oyunu `--env public` ilə işə salın, onda `5050` portuna yalnız Nginx qoşula bilir:
+
+```bash
+pm2 start ecosystem.config.cjs --env public && pm2 save
+```
+
+Yeniləmədə də eynisi: `pm2 restart ecosystem.config.cjs --env public --update-env`.
 
 `/etc/nginx/conf.d/ralli.conf` (`ralli.example.com` yerinə öz ünvanınız):
 
@@ -108,7 +114,7 @@ pm2 restart ecosystem.config.cjs --update-env
 
 Restart gedən yarışları və açıq otaqları bağlayır. Rekordlar, günün yarışı və həftənin cədvəli `data` qovluğunda qalır, onu silməyin.
 
-Günün yarışı və həftə serverin saatı ilə gecə yarısı dəyişir. Saat qurşağını `timedatectl` göstərir, `sudo timedatectl set-timezone Asia/Baku` dəyişir. Ondan sonra oyunu restart edin.
+Günün yarışı və həftə Bakı vaxtı ilə gecə yarısı dəyişir. Saat qurşağı `ecosystem.config.cjs` faylında `TZ` dəyəridir, serverin öz saatına toxunmaq lazım deyil.
 
 ## Başqa port
 

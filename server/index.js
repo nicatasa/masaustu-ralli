@@ -58,8 +58,8 @@ function lanAddresses() {
     .flatMap(([, list]) => (list ?? []).filter((a) => a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254.')).map((a) => a.address));
 }
 
-/** The other files are kept beside the records; null keeps everything in memory. */
-export function startServer(port, recordsFile) {
+/** The other files are kept beside the records; null keeps everything in memory. Without a host the whole network can connect. */
+export function startServer(port, recordsFile, host) {
   const beside = (name) => recordsFile && join(dirname(recordsFile), name);
   const office = { records: new Records(recordsFile), daily: new Daily(beside('daily.json')), week: new Week(beside('week.json')) };
   const server = createServer(serve);
@@ -68,9 +68,9 @@ export function startServer(port, recordsFile) {
   hub.attach(server);
   return new Promise((resolve, reject) => {
     server.once('error', reject);
-    server.listen(port, () => {
+    server.listen({ port, host }, () => {
       const real = server.address().port;
-      urls.push(...lanAddresses().map((ip) => `http://${ip}:${real}`));
+      if (!host) urls.push(...lanAddresses().map((ip) => `http://${ip}:${real}`));
       resolve({ server, hub, office, port: real, urls });
     });
   });
