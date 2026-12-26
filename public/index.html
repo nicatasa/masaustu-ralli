@@ -56,6 +56,7 @@
     </div>
     <div class="sheet">
       <h2>Otaqlar</h2>
+      <p id="here" class="here"></p>
       <ul id="rooms" class="rooms"></ul>
       <div class="row">
         <button class="plain" id="newRoom">Yeni otaq yarat</button>
@@ -167,6 +168,15 @@
   <p id="drawNote" class="hint" role="status"></p>
   <div class="seg" id="drawTables" role="group" aria-label="Masa"></div>
   <footer><button class="plain" id="drawDice">Təsadüfi yol</button><button class="big" id="drawUse">Bu yolda yarışaq</button></footer>
+</dialog>
+
+<dialog id="noSeat" class="no-seat" aria-labelledby="fullTitle">
+  <h2 id="fullTitle"></h2>
+  <p id="fullNote" role="status"></p>
+  <button class="big" id="retry">Yenidən yoxla</button>
+  <h3>Gözləmək istəmirsiniz?</h3>
+  <p>Oyunun kodu açıqdır, onu öz kompüterinizdə və ya ofis serverinizdə qura bilərsiniz. Node.js 20 lazımdır, dostlar eyni şəbəkədən linklə qoşulur.</p>
+  <a class="plain" href="https://github.com/nicatasa/masaustu-ralli#başlamaq" target="_blank" rel="noopener">Özünüz qurun (GitHub)</a>
 </dialog>
 
 <div id="sheet" class="boss" hidden></div>

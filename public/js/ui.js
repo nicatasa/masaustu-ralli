@@ -108,6 +108,28 @@ export function showRooms(list, onJoin, onWatch) {
   $('rooms').replaceChildren(...(items.length ? items : [el('li', { className: 'empty', textContent: 'Hələ açıq otaq yoxdur. «Oyna» düyməsi sizin üçün otaq açacaq.' })]));
 }
 
+/** How many people are here. The seats are only worth a word when few are left. */
+export function showHere({ n, free }, rooms) {
+  $('here').textContent = [`${n} nəfər buradadır`, rooms && `${rooms} otaq açıqdır`, free !== null && (free ? `az yer qalıb: ${free}` : 'bütün yerlər doludur')].filter(Boolean).join(', ');
+}
+
+const NO_SEAT = {
+  address: ['Bu şəbəkədən çox adam qoşulub', 'Bir şəbəkədən qoşulanların sayı məhduddur. Kimsə çıxandan sonra yenidən yoxlayın.'],
+  queue: ['Bütün yerlər doludur', 'Növbə də dolub. Bir az sonra yenidən yoxlayın.'],
+  idle: ['Yeriniz başqasına verildi', 'Bütün yerlər dolu idi, siz isə bir müddət oynamırdınız. Qayıtmaq üçün yenidən yoxlayın.'],
+};
+
+/** There is no seat: { n } is our place in the queue, { why } means that nobody waits for us. null closes it. */
+export function showFull(m) {
+  const box = $('noSeat');
+  if (!m) return box.close();
+  const [title, note] = NO_SEAT[m.why] ?? ['Bütün yerlər doludur', `Növbədə ${nth(m.n)} yerdəsiniz. Yer açılan kimi oyun özü açılacaq, bu vərəqi bağlamayın.`];
+  $('fullTitle').textContent = title;
+  $('fullNote').textContent = note;
+  $('retry').hidden = !m.why;
+  if (!box.open) box.showModal();
+}
+
 /** The tables on the front page. */
 export function showNews({ records, daily, week }, name) {
   showRecords(records);

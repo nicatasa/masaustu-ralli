@@ -115,7 +115,7 @@ function card(r) {
 }
 
 const howLong = (minutes) => (!minutes ? 'həmişəlik' : minutes > 2880 ? `${Math.round(minutes / 1440)} gün qalıb` : minutes > 90 ? `${Math.round(minutes / 60)} saat qalıb` : `${minutes} dəqiqə qalıb`);
-const LIMIT_NAMES = { clients: ['Eyni anda açıq vərəq', '300 nəfərlə ölçülüb, daha çoxu serveri yükləyə bilər'], perAddress: ['Bir IP-dən qoşulma', 'böyük ofis, məktəb və mobil operatorlar üçün artırın'], rooms: ['Eyni anda otaq', ''] };
+const LIMIT_NAMES = { clients: ['Eyni anda adam', 'dolanda qalanlar növbə gözləyir. 300 nəfərlə ölçülüb, daha çoxu serveri yükləyə bilər'], perAddress: ['Bir IP-dən qoşulma', 'böyük ofis, məktəb və mobil operatorlar üçün artırın'], rooms: ['Eyni anda otaq', ''], idle: ['Boş oturana verilən vaxt, dəqiqə', 'yalnız növbə olanda, ana səhifədə heç nə etməyənlərə aiddir. 0: heç vaxt'] };
 
 function settings({ paused, limits }) {
   $('settings').replaceChildren(
@@ -139,10 +139,11 @@ function showNames() {
 
 function show() {
   door(true);
-  const { uptime, memory, online, ...rest } = state;
+  const { uptime, memory, online, waiting, ...rest } = state;
   const races = rest.rooms.filter((r) => r.racing).length;
   const hours = Math.floor(uptime / 3600);
-  $('stats').textContent = [`${online} nəfər, ${rest.rooms.length} otaq`, `${races} yarış gedir`, `${hours >= 48 ? `${Math.floor(hours / 24)} gündür` : hours ? `${hours} saatdır` : `${Math.floor(uptime / 60)} dəqiqədir`} işləyir`, `${memory} MB`].join(', \n');
+  const most = Object.fromEntries(rest.limits.map((l) => [l.key, l.n]));
+  $('stats').textContent = [`${online} / ${most.clients} nəfər`, `${rest.rooms.length} / ${most.rooms} otaq`, waiting && `${waiting} nəfər növbədə`, `${races} yarış gedir`, `${hours >= 48 ? `${Math.floor(hours / 24)} gündür` : hours ? `${hours} saatdır` : `${Math.floor(uptime / 60)} dəqiqədir`} işləyir`, `${memory} MB`].filter(Boolean).join(', \n');
   $('nLive').textContent = online;
   $('nBans').textContent = rest.bans.length || '';
   $('nNames').textContent = rest.names.length || '';

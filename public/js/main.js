@@ -13,7 +13,7 @@ import { Meter } from './meter.js';
 import { Net } from './net.js';
 import { Demo, Race } from './session.js';
 import { showScreen } from './tv.js';
-import { $, banner, buildColors, buildHelp, buildLobby, buildTabs, cover, drawGarage, drawMap, lobbySay, markColor, resetHud, showCup, showDay, showNews, showPause, showResults, showRoom, showRooms, showTargets, toast, updateHud, winner } from './ui.js';
+import { $, banner, buildColors, buildHelp, buildLobby, buildTabs, cover, drawGarage, drawMap, lobbySay, markColor, resetHud, showCup, showDay, showFull, showHere, showNews, showPause, showResults, showRoom, showRooms, showTargets, toast, updateHud, winner } from './ui.js';
 import { View } from './view.js';
 
 const load = (k, d) => {
@@ -49,6 +49,7 @@ let sound = load('sound', true);
 let crown = null; // the name of the champion of the week
 let closing = 0; // the big screen puts the results away by itself
 const director = new Director();
+let full = null; // why there is no seat for us, as the server said it
 const boss = new BossSheet(() => hideGame(false));
 const editor = new Editor((own) => {
   save('own', own);
@@ -113,11 +114,17 @@ const net = new Net({
   profile,
   onState: (ok) => ($('offline').hidden = ok),
   on: {
+    full(m) {
+      full = m;
+      if (!boss.open) showFull(full);
+    },
     welcome(m) {
+      showFull(full = null);
       me.given = m.id;
       urls = m.urls;
       news(m.news);
       showRooms(m.rooms, join, watch);
+      showHere(m.here, m.rooms.length);
       if (tv) net.send({ t: 'watch', code: room?.code ?? invited });
       else if (invited && me.name) join(invited);
       else if (invited) {
@@ -133,7 +140,10 @@ const net = new Net({
       }
     },
     news,
-    rooms: (m) => showRooms(m.l, join, watch),
+    rooms(m) {
+      showRooms(m.l, join, watch);
+      showHere(m.here, m.l.length);
+    },
     room(m) {
       const stopped = room?.cup && !m.cup && !m.racing;
       if (m.code !== room?.code) cover(false); // a link was opened while the results of another room were shown
@@ -534,6 +544,7 @@ function hideGame(on = !boss.open) {
   if (tv || on === boss.open) return;
   if (on) document.activeElement?.blur(); // or typing on the sheet would press a button of the game or change a name
   boss.show(on);
+  showFull(on ? null : full);
   releaseAll();
   meter?.pause();
   if (race) race.asleep = true; // when the player is back the server sends the race again
@@ -644,6 +655,8 @@ $('enough').onclick = () => {
   else quit();
 };
 $('help').onclick = toggleHelp;
+$('noSeat').onclose = () => full && !boss.open && showFull(full); // Escape does not make a seat
+$('retry').onclick = () => location.reload();
 $('boss').onclick = () => hideGame();
 $('sound').onclick = toggleSound;
 $('quality').onclick = () => {

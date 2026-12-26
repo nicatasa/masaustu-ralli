@@ -47,6 +47,7 @@ What this means for changes:
 `start.js` is the entry point, `index.js` serves files and starts the `Hub`, `hub.js` owns sockets, players, the room list and the clock, and `room.js` is one lobby with its race.
 
 - All state is in one process, which is why PM2 must stay at `instances: 1`. What outlives a restart is the `office`, `{ records, daily, week }`: three `Store`s, each with a JSON file in `data/` (gitignored). People are known by their name there. The day and the week follow the local time of the server; tests set `now`.
+- The limit `clients` counts seats (`Hub.players`, also those kept after a lost connection), not sockets. Without a free seat `Hub.knock` puts the socket into `queue`; whoever removes a player has to call `admit()`. `Hub.wake` takes seats from idle front pages, only while somebody waits.
 - `Hub.run` is a single timer loop for all rooms. It stops when no room is `busy`, which means racing or between two races of a cup.
 - `Room.start` decides who drives, `Room.begin(roster)` starts the race. A roster row holds what does not change during a race: name, car, colour (of the team, if there are teams), `team`, `crown`.
 - A room has `players` and `screens`. A screen is a television: it gets everything and drives nothing. `audience()` is both. A player with `pad` looks at the television and uses the phone as a controller.

@@ -44,7 +44,7 @@ export class Net {
       this.on[m.t]?.(m);
     };
     ws.onclose = (e) => {
-      if (e.code === 4000 || e.code === 4003) return; // the same seat was opened in another tab, or the door is closed
+      if ([4000, 4003, 4004].includes(e.code)) return; // the same seat was opened in another tab, the door is closed, there is no seat
       this.onState(false);
       setTimeout(() => this.open(), Math.min(4000, 400 * 2 ** this.tries++));
     };

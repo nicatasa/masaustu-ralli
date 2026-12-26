@@ -287,6 +287,12 @@ kbd { font: 700 13px Onest, sans-serif; background: var(--mist); border-radius: 
   .draw footer .big { padding: 13px 12px; font-size: 18px; }
 }
 
+.here { margin-top: 4px; color: var(--muted); font-size: 15px; }
+.no-seat { width: min(480px, calc(100vw - 24px)); }
+.no-seat p { margin-top: 10px; }
+.no-seat .big { margin-top: 18px; }
+.no-seat h3 { margin: 24px 0 0; padding-top: 18px; border-top: 2px solid var(--mist); font-size: 16px; }
+.no-seat a { display: block; margin-top: 14px; color: inherit; text-align: center; text-decoration: none; }
 .toast, .offline { position: fixed; left: 50%; transform: translateX(-50%); bottom: 26px; background: var(--ink); color: #fff; padding: 13px 20px; border-radius: 10px; font-weight: 700; box-shadow: 0 0 0 3px #fff; max-width: calc(100vw - 24px); }
 .offline { top: 16px; bottom: auto; background: var(--red); }
 

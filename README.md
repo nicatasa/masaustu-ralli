@@ -27,6 +27,8 @@ Ofis masasının üstündə balaca oyuncaq maşınlarla çoxnəfərlik yarış. 
 
 ## Başlamaq
 
+Oyun [ralli.aliyev.dev](https://ralli.aliyev.dev) ünvanında açıqdır. Orada yerlər dolubsa, növbə gözləyə və ya oyunu özünüzdə qura bilərsiniz.
+
 Node.js 20 və ya yuxarı lazımdır.
 
 ```bash

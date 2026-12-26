@@ -18,6 +18,10 @@ const MAX_BACKLOG = 64 * 1024;
 const DEAD_BACKLOG = 1024 * 1024; // the other side stopped reading
 const MAX_MISSES = 30; // wrong room codes from one address between two pulses: a hidden room must not be found by trying
 
+const MAX_QUEUE = 200; // people who wait for a seat
+const SPARE = 20; // sockets that may stay a second longer, to hear why they cannot come in
+const FEW = 0.2; // so little of all seats is worth a warning
+
 const int = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : null);
 
 export class Hub {
@@ -31,6 +35,8 @@ export class Hub {
     this.players = new Map(); // by token
     this.misses = new Map(); // wrong codes by address
     this.nextId = 1;
+    this.queue = []; // sockets, whoever came first is the first
+    this.told = 0; // people here, as the front pages know it
     this.clock = null;
   }
 
@@ -40,8 +46,10 @@ export class Hub {
     this.wss.on('connection', (ws, req) => {
       ws.on('error', () => ws.terminate()); // first: an unhandled socket error would stop the process
       ws.address = addressOf(req);
-      if (this.wss.clients.size > this.guard.limit('clients') || this.fromAddress(ws.address) > this.guard.limit('perAddress')) return ws.terminate();
+      const [near, most] = [this.fromAddress(ws.address), this.guard.limit('perAddress')];
+      if (this.wss.clients.size > this.guard.limit('clients') + MAX_QUEUE + SPARE || near > most + SPARE) return ws.terminate();
       if (this.guard.shuts(ws.address)) return turnAway(ws);
+      if (near > most) return noSeat(ws, 'address');
       ws.alive = true;
       ws.on('pong', () => (ws.alive = true));
       this.welcome(ws);
@@ -56,6 +64,9 @@ export class Hub {
       const { day } = this.office.daily.today();
       if (day !== this.day) this.tell(this.news()); // a page left open overnight
       this.day = day;
+      this.wake();
+      this.admit();
+      if (this.told !== this.players.size) this.announce();
     }, 15_000);
     this.pulse.unref();
   }
@@ -79,7 +90,8 @@ export class Hub {
       this.guard.goodbye(p);
       if (ws) turnAway(ws);
     }
-    for (const ws of this.wss?.clients ?? []) if (ws.readyState === 1 && this.guard.shuts(ws.address)) turnAway(ws);
+    for (const ws of this.wss?.clients ?? []) if (ws.readyState === 1 && this.guard.shuts(ws.address, ws.device)) turnAway(ws);
+    this.admit();
     this.announce();
   }
 
@@ -134,8 +146,52 @@ export class Hub {
     return open + kept;
   }
 
+  /** A seat for whoever comes, or a place in the queue. Somebody whose seat is still kept goes past it. */
+  knock(ws, msg) {
+    ws.device = typeof msg.device === 'string' && DEVICE.test(msg.device) ? msg.device : null;
+    if (this.guard.shuts(null, ws.device)) return turnAway(ws);
+    if (this.players.has(msg.token) || (!this.queue.length && this.players.size < this.guard.limit('clients'))) return void (ws.player = this.hello(ws, msg));
+    if (this.queue.length >= MAX_QUEUE) return noSeat(ws, 'queue');
+    ws.hello = msg;
+    this.queue.push(ws);
+    this.call();
+  }
+
+  /** Lets in as many from the queue as there are seats. */
+  admit() {
+    if (!this.queue.length) return;
+    while (this.queue.length && this.players.size < this.guard.limit('clients')) {
+      const ws = this.queue.shift();
+      if (ws.readyState === 1) ws.player = this.hello(ws, ws.hello);
+    }
+    this.call();
+  }
+
+  /** Tells those who wait which place they have now. */
+  call() {
+    this.queue = this.queue.filter((ws) => ws.readyState === 1);
+    this.queue.forEach((ws, i) => {
+      if (ws.place === i + 1) return;
+      ws.place = i + 1;
+      ws.send(JSON.stringify({ t: 'full', n: ws.place }));
+    });
+  }
+
+  /** While others wait, a front page where nobody does anything gives its seat away: the longest asleep first, no more than are needed. */
+  wake() {
+    const minutes = this.guard.limit('idle');
+    if (!minutes || !this.queue.length) return;
+    const asleep = [...this.players.values()].filter((p) => p.ws && !p.room && Date.now() - p.seen > minutes * 60_000).sort((a, b) => a.seen - b.seen);
+    for (const p of asleep.slice(0, this.queue.length)) {
+      const { ws } = p;
+      p.ws = null;
+      this.players.delete(p.token);
+      noSeat(ws, 'idle');
+    }
+  }
+
   welcome(ws) {
-    let player = null;
+    ws.player = null;
     let budget = MSG_PER_SECOND;
     let since = Date.now();
     ws.on('message', (data) => {
@@ -152,22 +208,29 @@ export class Hub {
         return; // not ours, ignore
       }
       if (!msg || typeof msg !== 'object') return;
+      const { player } = ws;
       try {
         if (Array.isArray(msg)) {
           const [seq, steer, keys] = msg;
           if (player?.room && int(seq, 1, 1e9) !== null && int(steer, -100, 100) !== null && int(keys, 0, 31) !== null) player.room.input(player, seq, steer, keys);
-        } else if (msg.t === 'hello') player ??= this.hello(ws, msg);
-        else if (player && player.ws === ws) this.handle(player, msg);
+        } else if (msg.t === 'hello') {
+          if (!player && !ws.hello && ws.readyState === 1) this.knock(ws, msg);
+        } else if (player && player.ws === ws) {
+          if (msg.t !== 'ping') player.seen = now; // the page pings by itself
+          this.handle(player, msg);
+        }
       } catch (err) {
         console.error('Mesaj emal olunmadı:', err); // one bad message must not stop everybody's game
       }
     });
-    ws.on('close', () => player && player.ws === ws && this.lost(player));
+    ws.on('close', () => {
+      if (ws.player?.ws === ws) this.lost(ws.player);
+      else if (this.queue.includes(ws)) this.call();
+    });
   }
 
   hello(ws, msg) {
     const device = typeof msg.device === 'string' && DEVICE.test(msg.device) ? msg.device : null;
-    if (device && this.guard.shuts(null, device)) return void turnAway(ws);
     let player = typeof msg.token === 'string' ? this.players.get(msg.token) : null;
     if (player) {
       clearTimeout(player.bye);
@@ -188,6 +251,7 @@ export class Hub {
     }
     player.ws = ws;
     player.address = ws.address;
+    player.seen = Date.now();
     player.device = device; // the browser, as long as it keeps its storage
     player.away = msg.away === true; // the spreadsheet stays open over a lost connection, not over a reload
     if (player.room && player.screen !== (msg.tv === true)) { // the tab of a big screen became a player, or the other way round
@@ -195,7 +259,7 @@ export class Hub {
       this.announce();
     }
     this.profile(player, msg);
-    player.send({ t: 'welcome', id: player.id, token: player.token, room: player.room?.code ?? null, urls: LOOPBACK.test(ws.address) ? this.urls : [], rooms: this.list(), news: this.news() });
+    player.send({ t: 'welcome', id: player.id, token: player.token, room: player.room?.code ?? null, urls: LOOPBACK.test(ws.address) ? this.urls : [], rooms: this.list(), here: this.here(), news: this.news() });
     if (player.room) {
       player.room.resume(player);
       this.announce(); // a room nobody is in is not listed, so it may have just come back
@@ -210,6 +274,7 @@ export class Hub {
       this.leave(player);
       this.players.delete(player.token);
       this.guard.goodbye(player);
+      this.admit();
       this.announce();
     }, COMEBACK_MS).unref(); // the process may end without waiting for them
     this.announce();
@@ -384,6 +449,7 @@ export class Hub {
     if (!room) return;
     const { racing } = room;
     room.remove(player);
+    player.seen = Date.now();
     if (room.empty) this.rooms.delete(room.code);
     if (racing && !room.racing) this.tell(this.news()); // the last one has left, but what was decided counts
   }
@@ -407,7 +473,15 @@ export class Hub {
 
   /** Rooms open and fill up live. */
   announce() {
-    this.tell({ t: 'rooms', l: this.list() });
+    this.told = this.players.size;
+    this.tell({ t: 'rooms', l: this.list(), here: this.here() });
+  }
+
+  /** How many people are here, and how many seats are left if there are only few. */
+  here() {
+    const [n, most] = [this.players.size, this.guard.limit('clients')];
+    const free = Math.max(0, most - n);
+    return { n, free: free < most * FEW ? free : null };
   }
 
   run() {
@@ -485,8 +559,17 @@ const isBarred = (room, { id, device, address }) => room.barred.has(id) || (!!de
 
 /** 4003 tells the browser not to try again. */
 function turnAway(ws) {
-  ws.send('{"t":"out","m":"Sizin üçün giriş bağlanıb."}');
-  ws.close(4003);
+  shut(ws, 4003, { t: 'out', m: 'Sizin üçün giriş bağlanıb.' });
+}
+
+/** 4004 as well, but the page offers to try once more. why: 'address', 'queue' or 'idle'. */
+function noSeat(ws, why) {
+  shut(ws, 4004, { t: 'full', why });
+}
+
+function shut(ws, code, msg) {
+  ws.send(JSON.stringify(msg));
+  ws.close(code);
   setTimeout(() => ws.terminate(), 1000).unref(); // whoever does not answer must not keep the place of somebody else
 }
 

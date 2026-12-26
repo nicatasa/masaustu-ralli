@@ -126,7 +126,10 @@ export class Admin {
         guard.removeWord(msg.word);
         return null;
       case 'limit':
-        return guard.setLimit(msg.key, msg.n) ? null : 'Bu rəqəm olmaz.';
+        if (!guard.setLimit(msg.key, msg.n)) return 'Bu rəqəm olmaz.';
+        hub.admit();
+        hub.announce();
+        return null;
       case 'pause':
         if (typeof msg.on !== 'boolean') return 'Belə əmr yoxdur.';
         guard.pause(msg.on);
@@ -173,7 +176,8 @@ export class Admin {
     return {
       uptime: Math.round(process.uptime()),
       memory: Math.round(process.memoryUsage().rss / 1048576),
-      online: all.filter((p) => p.ws).length,
+      online: all.length,
+      waiting: hub.queue.length,
       rooms: [...hub.rooms.values()].map((r) => ({ code: r.code, solo: !!r.solo, hidden: r.opts.hidden, racing: r.racing, mode: r.opts.mode, track: r.opts.track, host: r.host, people: [...r.players.values(), ...r.screens].map(person) })),
       front: all.filter((p) => !p.room).map(person),
       left: guard.gone().map((p) => ({ ...person(p), minutes: Math.floor((Date.now() - p.at) / 60_000) })),

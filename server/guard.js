@@ -10,7 +10,7 @@ const LEFT_MS = 24 * 3600_000;
 export const DEVICE = /^[\w-]{16,40}$/;
 
 /** key: [default, least, most]. */
-export const LIMITS = { clients: [300, 10, 2000], perAddress: [40, 1, 2000], rooms: [60, 1, 500] };
+export const LIMITS = { clients: [300, 10, 2000], perAddress: [40, 1, 2000], rooms: [60, 1, 500], idle: [10, 0, 240] }; // idle: minutes, 0 for never
 
 /** "1.2.3.4", "1.2.3.0/24" or the same with IPv6 as it is kept, or null. Whole countries cannot be shut out by a slip of the finger. */
 export function range(text) {
