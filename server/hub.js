@@ -244,9 +244,11 @@ export class Hub {
       case 'stat': {
         // sent once after a race: shows whether hitches come from the computer or the network
         const n = ['fps', 'slow', 'frame', 'gaps', 'gap', 'ping', 'frameAt', 'gapAt'].map((k) => int(msg[k], 0, 1e6));
-        if (!room || n.includes(null)) break;
+        const code = room?.code ?? player.ran;
+        player.ran = null;
+        if (!code || n.includes(null)) break;
         const [fps, slow, frame, gaps, gap, ping, frameAt, gapAt] = n;
-        console.log(`[${room.code}] ${player.name}: ${fps} fps | kompüter: ${slow} yavaş kadr, ən uzunu ${frame} ms${slow ? ` (${nth(frameAt)} saniyədə)` : ''} | şəbəkə: ${gaps} fasilə, ən uzunu ${gap} ms${gaps ? ` (${nth(gapAt)} saniyədə)` : ''}, ping ən çox ${ping} ms`);
+        console.log(`[${code}] ${player.name}: ${fps} fps | kompüter: ${slow} yavaş kadr, ən uzunu ${frame} ms${slow ? ` (${nth(frameAt)} saniyədə)` : ''} | şəbəkə: ${gaps} fasilə, ən uzunu ${gap} ms${gaps ? ` (${nth(gapAt)} saniyədə)` : ''}, ping ən çox ${ping} ms`);
         break;
       }
       case 'ping':
@@ -366,7 +368,11 @@ export class Hub {
         if (!raced && room.racing) this.announce(); // the next race of a cup
         if (raced && !room.racing) {
           console.log(`[${room.code}] yarış bitdi | ${room.stalls.describe()}`);
-          if (room.solo) for (const p of [...room.players.values()]) this.leave(p);
+          if (room.solo)
+            for (const p of [...room.players.values()]) {
+              this.leave(p);
+              p.ran = room.code; // the report of the browser is still to come
+            }
           this.announce();
           this.tell(this.news());
         }

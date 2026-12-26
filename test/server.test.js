@@ -242,6 +242,17 @@ test('the race of the day is private: not in the list, not open to a code, and i
   assert.equal((await a.wait('results')).run.place, 1);
   await visitor.wait('news', (m) => m.daily.table[0]?.name === 'Tək sürən');
   assert.equal(app.hub.rooms.has(code), false, 'the room is only there for the run');
+  const lines = [];
+  const real = console.log;
+  console.log = (line) => lines.push(String(line));
+  try {
+    for (let i = 0; i < 2; i++) a.send({ t: 'stat', fps: 60, slow: 0, frame: 18, gaps: 0, gap: 0, ping: 70, frameAt: 0, gapAt: 0 });
+    a.send({ t: 'ping', c: 1 });
+    await a.wait('pong');
+  } finally {
+    console.log = real;
+  }
+  assert.equal(lines.filter((l) => l.startsWith(`[${code}] Tək sürən: 60 fps`)).length, 1, 'the report comes after the room is gone and counts once');
   a.send({ t: 'quick' }); // on the front page again, so any room is open
   assert.notEqual((await a.wait('room', (r) => !r.solo)).code, code);
   a.ws.close();
