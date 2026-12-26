@@ -357,12 +357,14 @@ kbd { font: 700 13px Onest, sans-serif; background: var(--mist); border-radius: 
   .touch [data-hold=up] { grid-area: up; justify-self: end; width: var(--gas); height: 100%; border-radius: 26px; background: rgba(255, 194, 31, .8); color: var(--ink); }
   .touch [data-hold=up]:active { background: var(--yellow); }
   .auto [data-hold=up] { display: none; }
-  .auto .touch [data-hold=drift] { grid-area: up; justify-self: end; width: var(--gas); height: 100%; border-radius: 26px; font-size: 28px; }
+  .auto .touch { bottom: calc(24px + var(--tall)); }
+  .auto .touch div { grid-template: 'down drift use' auto / auto auto auto; }
   .stick { pointer-events: auto; left: 14px; width: min(var(--wide, 300px), 100% - 38px - var(--gas)); height: var(--tall); border-radius: 26px; background: rgba(26, 35, 64, .45); border: 3px solid rgba(255, 255, 255, .35); display: flex; justify-content: space-between; align-items: center; padding: 0 5%; }
   .stick i { margin-top: -.2em; font: 400 clamp(40px, 11vmin, 84px)/1 var(--toy); opacity: .7; }
   .stick b { --knob: clamp(46px, 13vmin, 76px); position: absolute; left: 50%; top: 50%; width: var(--knob); height: var(--knob); margin: calc(var(--knob) / -2); border-radius: 50%; background: var(--yellow); opacity: .85; transform: translate(calc(var(--x, 0) * min(64px, 9vw)), calc(var(--y, 0) * min(64px, 9vw))); }
   [data-way=keys] .stick { --wide: 440px; padding: 0; border: 0; background: none; }
   [data-way=keys] .stick i { width: calc(50% - 5px); height: 100%; margin: 0; display: grid; place-items: center; border-radius: 26px; opacity: 1; font-size: clamp(64px, 22vmin, 110px); color: rgba(255, 255, 255, .85); background: rgba(26, 35, 64, calc(.45 + .4 * var(--on))); }
+  .auto[data-way=keys] .stick { width: calc(100% - 28px); }
   [data-way=keys] .stick i:first-child { --on: max(0, 0 - var(--x, 0)); }
   [data-way=keys] .stick i:last-of-type { --on: max(0, var(--x, 0)); }
   .watching { bottom: 270px; }
@@ -486,16 +488,21 @@ kbd { font: 700 13px Onest, sans-serif; background: var(--mist); border-radius: 
 .stick span { position: absolute; inset: auto 8px 10px; text-align: center; font-size: 13px; opacity: .7; }
 .remote .touch { left: auto; right: 14px; bottom: 14px; top: var(--head); width: calc(100% - 38px - var(--half)); }
 .remote .touch div { grid-template: 'down drift use' 2fr 'up up up' 3fr / 1fr 1fr 1fr; height: 100%; }
-.remote.auto .touch div, .remote.unarmed .touch div { grid-template: 'down down use' 2fr 'up up up' 3fr / 1fr 1fr 1fr; }
-.remote.unarmed .touch div { grid-template-areas: 'down down drift' 'up up up'; }
+.remote.unarmed .touch div { grid-template: 'down down drift' 2fr 'up up up' 3fr / 1fr 1fr 1fr; }
 .remote .touch button { justify-self: stretch; align-self: stretch; width: auto; height: auto; border: 0; border-radius: 26px; background: rgba(255, 255, 255, .16); font-size: 40px; }
 .remote .touch button::after { margin-top: 6px; font: 600 14px/1 Onest, sans-serif; opacity: .75; }
 .remote .touch button:active { background: rgba(255, 255, 255, .34); }
 .remote .touch [data-hold=up] { justify-self: stretch; width: auto; background: var(--yellow); font-size: 54px; }
 .remote .touch [data-hold=up]:active { background: #ffdd80; }
-.remote.auto .touch [data-hold=drift] { justify-self: stretch; width: auto; font-size: 40px; }
-.remote.auto.unarmed .touch div { grid-template-areas: 'down down down' 'up up up'; }
 .remote .slot { left: auto; right: 14px; top: var(--head); bottom: auto; transform: none; width: calc((100% - 38px - var(--half) - 20px) / 3); height: calc((100% - var(--head) - 24px) * .4); z-index: 1; }
+/* the car goes by itself: nothing but left and right below, the rest in a low row above them */
+.remote.auto .hud { --up: 64px; }
+.remote.auto .stick { width: calc(100% - 28px); top: calc(var(--head) + var(--up) + 10px); }
+.remote.auto .touch { left: 14px; width: auto; bottom: auto; height: var(--up); }
+.remote.auto .touch div { grid-template: 'down drift use' 1fr / 1fr 1fr 1fr; }
+.remote.auto.unarmed .touch div { grid-template: 'down drift' 1fr / 1fr 1fr; }
+.remote.auto .touch button { font-size: 24px; }
+.remote.auto .slot { width: calc((100% - 48px) / 3); height: var(--up); }
 .remote .slot i { grid-template: 100% / 100%; width: 100%; height: 100%; margin: 0; border-radius: 26px; }
 .remote .slot canvas { width: 74%; height: 74%; object-fit: contain; }
 .remote .slot span { display: none; }
@@ -513,16 +520,17 @@ kbd { font: 700 13px Onest, sans-serif; background: var(--mist); border-radius: 
 }
 /* standing: thumbs reach only the lower part. Steering and the gas lie there, the rest right above; the place fills the top */
 @media (orientation: portrait) {
-  .remote .hud, .remote[data-way=keys] .hud { --low: min(380px, 48dvh); --up: min(100px, 13dvh); --gas: max(70px, 20vw); --third: calc((100% - 48px) / 3); }
+  .remote .hud, .remote[data-way=keys] .hud, .remote.auto .hud { --low: min(380px, 48dvh); --up: min(100px, 13dvh); --gas: max(70px, 20vw); --third: calc((100% - 48px) / 3); }
   .remote .stick { top: auto; height: var(--low); width: calc(100% - 38px - var(--gas)); }
   .remote .touch { top: auto; left: 14px; width: auto; height: calc(var(--up) + var(--low) + 10px); }
   .remote .touch div { grid-template: 'use drift down' var(--up) 'up up up' 1fr / 1fr 1fr 1fr; }
-  .remote.auto .touch div { grid-template: 'use use down' var(--up) 'up up up' 1fr / 1fr 1fr 1fr; }
+  .remote.auto .stick { top: auto; }
+  .remote.auto .touch { top: auto; bottom: calc(24px + var(--low)); }
+  .remote.auto .touch div { grid-template: 'use drift down' 1fr / 1fr 1fr 1fr; }
   .remote.unarmed .touch div { grid-template: 'drift drift down' var(--up) 'up up up' 1fr / 1fr 1fr 1fr; }
-  .remote.auto.unarmed .touch div { grid-template: 'down down down' var(--up) 'up up up' 1fr / 1fr 1fr 1fr; }
-  .remote .touch [data-hold=up], .remote.auto .touch [data-hold=drift] { justify-self: end; width: var(--gas); }
+  .remote.auto.unarmed .touch div { grid-template: 'drift down' 1fr / 1fr 1fr; }
+  .remote .touch [data-hold=up] { justify-self: end; width: var(--gas); }
   .remote .slot { top: auto; left: 14px; right: auto; bottom: calc(24px + var(--low)); height: var(--up); width: var(--third); }
-  .remote.auto .slot { width: calc(var(--third) * 2 + 10px); }
   .remote .place { left: 24px; top: 76px; }
   .remote .place b { font-size: min(130px, 15dvh); }
   .remote .place span { font-size: 30px; }
