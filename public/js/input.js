@@ -19,7 +19,8 @@ let plate = null; // what it lies on
 /** How a phone steers. aim: the thumb shows where on the picture to go. wheel: it slides to the sides. keys: two halves. tilt: the phone itself. */
 export const WAYS = ['aim', 'wheel', 'keys', 'tilt'];
 let way = 'wheel';
-let push = 0; // keys: the half under the thumb, and for how long it has been there
+const halves = new Map(); // keys: the half under each thumb, -1 or 1. The last one that came down counts
+let push = 0;
 let pushed = 0;
 let lean = null; // tilt: -1 to 1, null as long as the phone does not tell
 export const STICK = 64; // pixels from the middle to full steering
@@ -40,8 +41,7 @@ function wheel(x) {
 function thumb(next) {
   stick = next;
   const { x, y } = pull();
-  if (!next) push = 0;
-  knob(way === 'keys' ? push : x, y);
+  knob(x, y);
 }
 
 function knob(x, y = 0) {
@@ -49,12 +49,17 @@ function knob(x, y = 0) {
   plate?.style.setProperty('--y', y);
 }
 
-/** keys: which half is under the thumb. */
-function half(x) {
+const sideOf = (x) => {
   const { left, width } = plate.getBoundingClientRect();
-  const side = x < left + width / 2 ? -1 : 1;
+  return x < left + width / 2 ? -1 : 1;
+};
+
+/** Another thumb came or went, or slid over: which half counts now? */
+function weigh() {
+  const side = [...halves.values()].at(-1) ?? 0;
   if (side !== push) pushed = 0;
   push = side;
+  knob(push);
 }
 
 /** How far the phone leans to the side, however it is held: what gravity does along the lower edge of the picture. */
@@ -86,11 +91,17 @@ function drag(x, y) {
   thumb({ ...stick, x, y, midX: stick.midX + dx * rest, midY: stick.midY + dy * rest });
 }
 
+/** On a phone, if somebody wants it so: the car accelerates by itself. */
+let auto = false;
+export const setAuto = (on) => (auto = on);
+
 export function setWay(next) {
   if (next === way) return;
   if (way === 'tilt') removeEventListener('deviceorientation', onLean);
   way = next;
   lean = null;
+  halves.clear();
+  weigh();
   if (way === 'tilt') addEventListener('deviceorientation', onLean);
   thumb(null);
 }
@@ -137,28 +148,33 @@ export function initInput({ isActive, onKey }) {
   plate = document.getElementById('stick');
   plate.addEventListener('pointerdown', (e) => {
     e.preventDefault();
-    const { left, width } = plate.getBoundingClientRect();
-    const toLeft = e.clientX < left + width / 2;
-    if (way === 'keys') half(e.clientX);
+    const side = sideOf(e.clientX);
+    onKey(side < 0 ? 'ArrowLeft' : 'ArrowRight'); // whoever is out switches the car that is being watched
+    if (way === 'keys') {
+      halves.set(e.pointerId, side);
+      return weigh();
+    }
     if (way === 'tilt' && lean === null) askTilt(); // after a reload an iPhone wants to be asked again
     thumb({ id: e.pointerId, x: e.clientX, y: e.clientY, midX: e.clientX, midY: e.clientY });
-    onKey(toLeft ? 'ArrowLeft' : 'ArrowRight'); // whoever is out switches the car that is being watched
   });
   addEventListener('pointermove', (e) => {
-    if (stick?.id === e.pointerId) {
-      if (way === 'keys') half(e.clientX);
-      drag(e.clientX, e.clientY);
-    }
+    if (halves.has(e.pointerId)) {
+      halves.set(e.pointerId, sideOf(e.clientX));
+      weigh();
+    } else if (stick?.id === e.pointerId) drag(e.clientX, e.clientY);
     else if (held.has(e.pointerId)) press(e.pointerId, under(e));
   });
   for (const t of ['pointerup', 'pointercancel']) addEventListener(t, (e) => {
     held.delete(e.pointerId);
+    if (halves.delete(e.pointerId)) weigh();
     if (stick?.id === e.pointerId) thumb(null);
   });
 }
 
 export function releaseAll() {
   thumb(null);
+  halves.clear();
+  weigh();
   held.clear();
   tapped.clear();
 }
@@ -169,9 +185,9 @@ export function readInput(car) {
   tapped.clear();
   let steer = (down.has('right') ? 1 : 0) - (down.has('left') ? 1 : 0);
   let keys = (down.has('up') ? GAS : 0) | (down.has('down') ? BRAKE : 0) | (down.has('drift') ? DRIFT : 0) | (down.has('use') ? USE : 0) | (down.has('reset') ? RESET : 0);
-  if (isTouch && !down.has('down')) keys |= GAS; // phones accelerate by themselves
+  if (auto && !down.has('down')) keys |= GAS;
   if (way === 'tilt' && lean !== null) steer = wheel(lean) || steer;
-  else if (stick && way === 'keys') steer = push * Math.min(1, 0.3 + (0.7 * ++pushed) / RAMP);
+  else if (push) steer = push * Math.min(1, 0.3 + (0.7 * ++pushed) / RAMP);
   else if (stick) {
     const { x, y } = pull();
     steer = way !== 'aim' ? wheel(x) : car && Math.hypot(x, y) > AIM_REST ? steerTowards(car, Math.atan2(y, x)) : 0; // also a phone that does not tell how it leans

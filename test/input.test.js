@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import { DRIFT, GAS, USE } from '../shared/sim.js';
+import { BRAKE, DRIFT, GAS, USE } from '../shared/sim.js';
 
 /** Just enough of a page: listeners are kept so that a test can press things. */
 const listeners = {};
@@ -19,7 +19,7 @@ globalThis.document = {
   getElementById: () => ({ addEventListener: (type, f) => (stickListeners[type] = f), getBoundingClientRect: () => ({ left: 0, width: 300 }), style: { setProperty: (name, v) => name === '--x' && (knob = v) } }),
   elementFromPoint: () => ({ closest: () => finger && { dataset: { hold: finger } } }),
 };
-const { STICK, initInput, readInput, releaseAll, setWay } = await import('../public/js/input.js');
+const { STICK, initInput, readInput, releaseAll, setAuto, setWay } = await import('../public/js/input.js');
 
 const pressed = [];
 initInput({ isActive: () => true, onKey: (code) => (pressed.push(code), false) });
@@ -53,6 +53,23 @@ test('a tap counts even if it is over before a slow computer looks', () => {
   fire('keyup', { code: 'KeyE' });
   assert.equal(readInput().keys, USE);
   assert.equal(readInput().keys, 0);
+});
+
+test('the car only goes when somebody wants it to; a phone may do it by itself if asked', () => {
+  finger = null;
+  assert.equal(readInput().keys, 0);
+  finger = 'up';
+  fire('pointerdown', { pointerId: 8 });
+  assert.equal(readInput().keys, GAS);
+  finger = 'down';
+  fire('pointermove', { pointerId: 8 });
+  readInput(); // the gas was still a tap
+  assert.equal(readInput().keys, BRAKE);
+  setAuto(true);
+  assert.equal(readInput().keys, BRAKE);
+  fire('pointerup', { pointerId: 8 });
+  assert.equal(readInput().keys, GAS);
+  setAuto(false);
 });
 
 test('leaving the window lets go of everything', () => {
@@ -141,7 +158,15 @@ test('the steering pad as two buttons: a tap corrects, holding steers with all f
   assert.equal(readInput().steer, -1);
   touch('pointermove', 260); // the thumb slides over
   assert.ok(readInput().steer > 0.2 && readInput().steer < 0.5);
+  touch('pointerdown', 40, 100, 9); // the other thumb is quicker than the first one is up
+  assert.ok(readInput().steer < 0);
+  assert.equal(knob, -1);
+  touch('pointerup', 40, 100, 9);
+  assert.ok(readInput().steer > 0, 'the first one still lies there');
+  touch('pointerdown', 40, 100, 9);
   touch('pointerup', 260);
+  assert.ok(readInput().steer < 0);
+  releaseAll();
   assert.equal(readInput().steer, 0);
   setWay('wheel');
 });

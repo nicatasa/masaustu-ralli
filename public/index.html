@@ -75,10 +75,11 @@
     <button class="plain" id="pad" hidden></button>
     <div id="steering" class="steering" role="group" aria-label="Telefonla necə döndərək" hidden>
       <h3>Telefonla idarəetmə</h3>
+      <button type="button" value="keys"><b>Düymələr</b><small>Sol və sağ üçün iki böyük düymə</small></button>
       <button type="button" value="aim"><b>Coystik</b><small>Barmağı ekranda getmək istədiyiniz tərəfə çəkin</small></button>
       <button type="button" value="wheel"><b>Sükan</b><small>Barmağı sağa-sola sürüşdürün</small></button>
-      <button type="button" value="keys"><b>Düymələr</b><small>Sol və sağ yarıya basın</small></button>
       <button type="button" value="tilt"><b>Əymək</b><small>Telefonu sağa-sola əyin</small></button>
+      <button type="button" value="auto" class="wide"><b>Avtomatik qaz</b><small>Maşın özü gedir, siz yalnız döndərirsiniz</small></button>
     </div>
     <div class="phrases" id="phrases"></div>
   </section>
@@ -123,7 +124,7 @@
   <div class="scanHud"><canvas id="hudQr" class="qr"></canvas><span>Qoşulun<b id="hudCode"></b></span></div>
   <div class="mine" id="mine"></div>
   <div class="stick" id="stick" aria-label="Sükan"><i>‹</i><b></b><i>›</i><span></span></div>
-  <div class="touch"><div><button data-hold="down" aria-label="Əyləc">■</button><button data-hold="use" aria-label="Silah">★</button><button data-hold="drift" aria-label="Drift">≈</button></div></div>
+  <div class="touch"><div><button data-hold="up" aria-label="Qaz">▲</button><button data-hold="down" aria-label="Geri">▼</button><button data-hold="use" aria-label="Silah">★</button><button data-hold="drift" aria-label="Drift">≈</button></div></div>
 </div>
 
 <div id="results" class="results" hidden>
@@ -146,10 +147,10 @@
   <div class="columns"><div>
   <h3>İdarəetmə</h3>
   <dl class="thumbs">
-    <dt><kbd>‹ ›</kbd></dt><dd>sükan: sola və ya sağa toxunun, barmağı sürüşdürsəniz, az və ya çox dönür. Qaz avtomatikdir</dd>
+    <dt><kbd>‹ ›</kbd></dt><dd>döndərmək. Üsulu otaqda seçirsiniz: düymələr, coystik, sükan və ya telefonu əymək</dd>
     <dt><kbd>≈</kbd></dt><dd>drift. Döngədə saxlayın: halqa sarı və ya qırmızı olanda buraxın, sürət alacaqsınız</dd>
     <dt><kbd>★</kbd></dt><dd>silahı işlət. Əlinizdəki silah düymənin üstündə görünür</dd>
-    <dt><kbd>■</kbd></dt><dd>əyləc</dd>
+    <dt><kbd>▲</kbd><kbd>▼</kbd></dt><dd>qaz və geri. Gedərkən geri düyməsi əyləcdir</dd>
   </dl>
   <dl class="keys">
     <dt><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> və ya <kbd>WASD</kbd></dt><dd>qaz, əyləc, sükan</dd>

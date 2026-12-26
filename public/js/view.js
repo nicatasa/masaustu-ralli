@@ -51,6 +51,7 @@ export class View {
     this.steps = null; // see prepare
     this.cam = { x: 0, y: 0, set: false };
     this.whole = null;
+    this.covered = 0; // the part of the picture at the bottom that lies under the buttons of a phone
     this.shake = 0;
     this.tags = new Map();
     this.rows = new Map(); // where the name of a car was in the last frame
@@ -229,7 +230,7 @@ export class View {
     cam.set = true;
     const clamp = (v, half, size) => (size + MARGIN * 2 < half * 2 ? size / 2 : Math.min(size + MARGIN - half, Math.max(half - MARGIN, v)));
     cam.x = clamp(cam.x, hw, track.w);
-    cam.y = clamp(cam.y, hh, track.h);
+    cam.y = clamp(cam.y, hh, track.h + hh * 2 * this.covered); // the road at the edge of the table comes up from under them
   }
 
   /** color: of the team, because some cars have a white roof. */
