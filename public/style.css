@@ -167,7 +167,7 @@ body[data-mode=ball] #map { display: none; }
 .banner.show { opacity: 1; animation: slam .22s ease-out; }
 @keyframes slam { from { transform: scale(1.5); opacity: 0; } }
 .watching { position: absolute; bottom: 140px; left: 0; right: 0; text-align: center; text-shadow: 0 2px 0 var(--ink); }
-.touch { display: none; }
+.touch, .stick { display: none; }
 
 .results { position: fixed; inset: 0; display: grid; place-items: center; padding: 14px; background: rgba(26, 35, 64, .55); }
 .results .sheet { width: min(560px, 100%); max-height: 100%; overflow: auto; }
@@ -330,10 +330,22 @@ kbd { font: 700 13px Onest, sans-serif; background: var(--mist); border-radius: 
   .side .sheet { padding: 16px 20px; }
 }
 @media (pointer: coarse) {
-  .hud { --thumb: min(74px, (100vw - 74px) / 5); }
-  .touch { display: flex; justify-content: space-between; position: absolute; left: 14px; right: 14px; bottom: 14px; }
-  .touch div { display: flex; gap: 10px; }
-  .touch button { pointer-events: auto; touch-action: none; user-select: none; width: var(--thumb); height: var(--thumb); padding: 0; border-radius: 50%; background: rgba(26, 35, 64, .6); color: #fff; font: 400 28px var(--toy); border: 3px solid rgba(255, 255, 255, .6); }
+  /* left thumb: steering. right thumb: drift lies in the corner under it, the item above, the brake beside */
+  .hud { --drift: clamp(84px, 25vmin, 104px); --use: 76px; --down: 62px; --right: calc(var(--drift) + var(--down) + 10px); }
+  .touch, .stick { position: absolute; bottom: 14px; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .touch { display: block; right: 14px; }
+  .touch div { display: grid; grid-template: '. use' var(--use) 'down drift' var(--drift) / var(--down) var(--drift); gap: 10px; }
+  .touch button { pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; justify-self: center; align-self: end; width: var(--size); height: var(--size); padding: 0; border-radius: 50%; background: rgba(26, 35, 64, .6); color: #fff; font: 400 28px/1 var(--toy); border: 3px solid rgba(255, 255, 255, .6); }
+  .touch button::after { content: attr(aria-label); display: block; margin-top: 3px; font: 700 11px/1 Onest, sans-serif; }
+  .touch button:active { background: rgba(26, 35, 64, .9); }
+  [data-hold=down] { grid-area: down; --size: var(--down); }
+  .touch [data-hold=down] { font-size: 18px; }
+  [data-hold=use] { grid-area: use; --size: var(--use); }
+  [data-hold=drift] { grid-area: drift; --size: var(--drift); }
+  .stick { pointer-events: auto; left: 14px; width: min(300px, 100% - 42px - var(--right)); height: clamp(130px, 40vh, 170px); border-radius: 26px; background: rgba(26, 35, 64, .45); border: 3px solid rgba(255, 255, 255, .35); display: flex; justify-content: space-between; align-items: center; padding: 0 5%; }
+  .stick i { margin-top: -.2em; font: 400 clamp(40px, 11vmin, 84px)/1 var(--toy); opacity: .7; }
+  .stick b { --knob: clamp(46px, 13vmin, 76px); position: absolute; left: 50%; top: 50%; width: var(--knob); height: var(--knob); margin: calc(var(--knob) / -2); border-radius: 50%; background: var(--yellow); opacity: .85; transform: translateX(calc(var(--steer, 0) * min(90px, 9vw))); }
+  .watching { bottom: 220px; }
   .top { top: 18px; max-width: calc(100% - 328px); }
   .board { top: 16px; left: 18px; transform: none; }
   .board b { font-size: 26px; min-width: 48px; padding: 5px 12px; }
@@ -341,9 +353,9 @@ kbd { font: 700 13px Onest, sans-serif; background: var(--mist); border-radius: 
   .place { bottom: auto; top: 62px; left: 18px; }
   .place b { font-size: 60px; }
   /* the item lies on the button that uses it */
-  .slot { z-index: 1; left: auto; right: calc(24px + var(--thumb)); bottom: 14px; transform: none; }
+  .slot { z-index: 1; left: auto; right: calc(14px + (var(--drift) - var(--use)) / 2); bottom: calc(24px + var(--drift)); transform: none; }
   .slot:not(.full) { display: none; }
-  .slot i { width: var(--thumb); height: var(--thumb); margin: 0; border-radius: 50%; }
+  .slot i { width: var(--use); height: var(--use); margin: 0; border-radius: 50%; }
   .slot canvas { width: 66%; }
   .slot span { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 13px; }
   .order, #map, body[data-screen=race] #quality, body[data-screen=race].solo #net, .unarmed [data-hold=use], .keys { display: none; }
@@ -353,12 +365,13 @@ kbd { font: 700 13px Onest, sans-serif; background: var(--mist); border-radius: 
   .top, .board { top: 68px; left: 14px; max-width: calc(100% - 28px); }
   .place { top: 116px; left: 14px; }
 }
+@media (pointer: coarse) and (orientation: landscape) { .watching { bottom: 20px; padding: 0 calc(var(--right) + 24px) 0 min(330px, 45%); } }
 @media (pointer: coarse) { .rooms .watch, #bigScreen, #boss { display: none; } }
 
 /* the big screen of a room: read from a few metres away, so everything grows with it */
-.scanHud, .stick, .mine, #full { display: none; }
+.scanHud, .mine, #full { display: none; }
 .tv #full, .remote #full { display: block; }
-.tv #quality, .tv #help, .tv #boss, .tv #net, .tv #map, .tv .watching, .tv .results .big, .tv #enough { display: none; }
+.tv .touch, .tv .stick, .tv #quality, .tv #help, .tv #boss, .tv #net, .tv #map, .tv .watching, .tv .results .big, .tv #enough { display: none; }
 .tv .tools { top: auto; bottom: 1.2vw; right: 20vw; }
 .tv.idle .tools { display: none; }
 .tv.idle { cursor: none; }
@@ -435,23 +448,47 @@ kbd { font: 700 13px Onest, sans-serif; background: var(--mist); border-radius: 
 .remote .board { left: 14px; top: 58px; transform: none; }
 .remote .chip { font-size: 15px; padding: 6px 11px; background: rgba(255, 255, 255, .12); }
 .remote .chip.hot { background: var(--red); }
-.remote .stick { pointer-events: auto; touch-action: none; user-select: none; position: absolute; left: 14px; bottom: 14px; top: var(--head); width: var(--half); border-radius: 26px; background: rgba(255, 255, 255, .1); display: flex; justify-content: space-between; align-items: center; padding: 0 7%; }
-.stick i { font: 400 clamp(44px, 11vw, 84px)/1 var(--toy); opacity: .5; }
-.stick b { --knob: clamp(46px, 10vw, 76px); position: absolute; left: 50%; top: 50%; width: var(--knob); height: var(--knob); margin: calc(var(--knob) / -2); border-radius: 50%; background: var(--yellow); transform: translateX(calc(var(--steer, 0) * min(90px, 9vw))); }
-.remote .touch { display: block; left: auto; right: 14px; bottom: 14px; top: var(--head); width: var(--half); position: absolute; }
-.remote .touch div:first-child { display: none; }
-.remote .touch div:last-child { display: grid; grid-template: 'down use use' 2fr 'drift drift drift' 3fr / 1fr 1fr 1fr; gap: 10px; height: 100%; }
-.remote .touch button { pointer-events: auto; touch-action: none; user-select: none; width: auto; height: auto; border: 0; border-radius: 26px; background: rgba(255, 255, 255, .16); color: #fff; font: 400 40px/1 var(--toy); }
-.remote .touch button::after { content: attr(aria-label); display: block; margin-top: 6px; font: 600 14px/1 Onest, sans-serif; opacity: .75; }
+.remote .stick { left: 14px; bottom: 14px; top: var(--head); width: var(--half); height: auto; border: 0; background: rgba(255, 255, 255, .1); }
+.remote .stick b { opacity: 1; }
+.remote .touch { left: auto; right: 14px; bottom: 14px; top: var(--head); width: var(--half); }
+.remote .touch div { grid-template: 'down use use' 2fr 'drift drift drift' 3fr / 1fr 1fr 1fr; height: 100%; }
+.remote .touch button { justify-self: stretch; align-self: stretch; width: auto; height: auto; border: 0; border-radius: 26px; background: rgba(255, 255, 255, .16); font-size: 40px; }
+.remote .touch button::after { margin-top: 6px; font: 600 14px/1 Onest, sans-serif; opacity: .75; }
 .remote .touch button:active { background: rgba(255, 255, 255, .34); }
-.remote [data-hold=down] { grid-area: down; }
-.remote [data-hold=use] { grid-area: use; }
-.remote [data-hold=drift] { grid-area: drift; }
+.remote.unarmed .touch [data-hold=down] { grid-column: 1 / -1; }
 .remote .slot { left: auto; right: 14px; top: var(--head); bottom: auto; transform: none; width: calc((50% - 41px) * 2 / 3 + 10px); height: calc((100% - var(--head) - 24px) * .4); z-index: 1; }
 .remote .slot i { grid-template: 100% / 100%; width: 100%; height: 100%; margin: 0; border-radius: 26px; }
 .remote .slot canvas { width: 74%; height: 74%; object-fit: contain; }
 .remote .slot span { display: none; }
 .remote .banner { font-size: clamp(30px, 9vw, 60px); top: 34%; z-index: 2; }
 .remote .banner.long { padding: 0 20px; text-wrap: balance; font-size: clamp(24px, 6vw, 44px); }
+/* lying: everything about the race in one line, the rest of the height belongs to the thumbs */
+@media (orientation: landscape) and (max-height: 500px) {
+  .remote .hud { --head: 66px; }
+  .remote .mine { right: auto; width: 132px; --car: 44px; font-size: 16px; }
+  .remote .place { left: 152px; top: 14px; }
+  .remote .place b { font-size: 38px; }
+  .remote .top { left: 236px; top: 16px; max-width: calc(100% - 236px - 174px); }
+  .remote[data-screen=race] #help { display: none; }
+  .remote .board { left: 152px; top: 12px; }
+}
+/* standing: thumbs reach only the lower part. Steering and drift lie there, the item and the brake right above; the place fills the top */
+@media (orientation: portrait) {
+  .remote .hud { --low: min(300px, 40dvh); --up: min(120px, 16dvh); --row: calc(100% - 38px); }
+  .remote .stick { top: auto; height: var(--low); width: calc(var(--row) * .58); }
+  .remote .touch { top: auto; left: 14px; width: auto; }
+  .remote .touch div { display: flex; flex-wrap: wrap; height: auto; }
+  .remote .touch button { height: var(--up); width: calc((100% - 10px) / 3); }
+  .remote .touch [data-hold=use] { width: calc((100% - 10px) * 2 / 3); }
+  .remote .touch [data-hold=drift] { height: var(--low); width: calc((100% - 10px) * .42); margin-left: auto; }
+  .remote.unarmed .touch [data-hold=down] { width: 100%; }
+  .remote .slot { top: auto; bottom: calc(24px + var(--low)); height: var(--up); width: calc(var(--row) * 2 / 3); }
+  .remote .place { left: 24px; top: 76px; }
+  .remote .place b { font-size: min(130px, 15dvh); }
+  .remote .place span { font-size: 30px; }
+  .remote .top { left: auto; right: 14px; top: 84px; flex-direction: column; align-items: flex-end; max-width: 55%; }
+  .remote .board { top: 84px; }
+  .remote .banner { top: 22%; }
+}
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }

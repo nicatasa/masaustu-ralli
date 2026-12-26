@@ -13,7 +13,7 @@ const tapped = new Set();
 const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '');
 let active = () => false;
 
-/** The thumb that steers a phone controller: { id, x, mid }. */
+/** The thumb that steers on a phone: { id, x, mid }. */
 let stick = null;
 let plate = null; // what it lies on
 export const STICK = 38; // pixels from the middle to full steering
@@ -61,12 +61,14 @@ export function initInput({ isActive, onKey }) {
   });
   pads.addEventListener('contextmenu', (e) => e.preventDefault());
 
-  // eyes are on the big screen, not on the thumb: any touch steers at once, and the middle comes along with the thumb
+  // eyes are on the race, not on the thumb: any touch steers at once, and the middle comes along with the thumb
   plate = document.getElementById('stick');
   plate.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     const { left, width } = plate.getBoundingClientRect();
-    thumb({ id: e.pointerId, x: e.clientX, mid: e.clientX + (e.clientX < left + width / 2 ? STICK : -STICK) });
+    const toLeft = e.clientX < left + width / 2;
+    thumb({ id: e.pointerId, x: e.clientX, mid: e.clientX + (toLeft ? STICK : -STICK) });
+    onKey(toLeft ? 'ArrowLeft' : 'ArrowRight'); // whoever is out switches the car that is being watched
   });
   addEventListener('pointermove', (e) => {
     if (stick?.id === e.pointerId) thumb({ ...stick, x: e.clientX, mid: Math.min(e.clientX + STICK, Math.max(e.clientX - STICK, stick.mid)) });

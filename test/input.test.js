@@ -105,8 +105,9 @@ test('the steering pad of a phone controller: a touch steers like a button, slid
   assert.equal(knob, '0', 'the knob shows how the car steers');
 });
 
-test('on a phone the steering buttons also switch the car that is being watched', () => {
-  finger = 'right';
-  fire('pointerdown', { pointerId: 1 });
-  assert.equal(pressed.at(-1), 'ArrowRight');
+test('on a phone the steering pad also switch the car that is being watched', () => {
+  for (const [clientX, key] of [[250, 'ArrowRight'], [40, 'ArrowLeft']]) {
+    stickListeners.pointerdown({ clientX, pointerId: 1, preventDefault() {} });
+    assert.equal(pressed.at(-1), key);
+  }
 });
