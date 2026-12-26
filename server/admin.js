@@ -6,7 +6,8 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { cleanText } from '../shared/catalog.js';
-import { addressOf } from './hub.js';
+import { LIMITS, range } from './guard.js';
+import { LOOPBACK, addressOf } from './hub.js';
 
 const PAGE = fileURLToPath(new URL('admin.html', import.meta.url));
 const ADDRESS = /^[\w-]{8,60}$/; // one part, so that the page finds its files
@@ -14,7 +15,7 @@ const SHORTEST = 16; // the page is open to the whole internet
 const MAX_BODY = 1024;
 const MAX_WRONG = 10; // passwords from one address in WRONG_MS
 const WRONG_MS = 15 * 60_000;
-const HOURS = [1, 24];
+const HOURS = [1, 24, 24 * 7, 24 * 30, 0]; // 0: for ever
 
 const hash = (text) => createHash('sha256').update(text).digest();
 
@@ -48,10 +49,11 @@ export class Admin {
       if (req.method !== 'POST') return answer(405, { error: 'POST lazımdır.' });
       const msg = await body(req);
       if (!msg) return answer(400, { error: 'Sorğu oxunmadı.' });
-      const refused = this.check(addressOf(req), msg.password);
+      const address = addressOf(req);
+      const refused = this.check(address, msg.password);
       if (refused) return answer(...refused);
       const error = this.act(msg);
-      return answer(error ? 400 : 200, error ? { error } : this.state());
+      return answer(error ? 400 : 200, error ? { error } : { ...this.state(), you: address });
     } catch (err) {
       console.error('Admin sorğusu emal olunmadı:', err);
       if (!res.headersSent) answer(500, { error: 'Serverdə xəta oldu.' });
@@ -74,6 +76,7 @@ export class Admin {
   /** Returns what is wrong with the request, if anything. */
   act(msg) {
     const { hub } = this;
+    const { guard } = hub;
     const player = [...hub.players.values()].find((p) => p.id === msg.id);
     const gone = 'Bu oyunçu artıq burada deyil.';
     switch (msg.do) {
@@ -82,16 +85,51 @@ export class Admin {
       case 'kick':
         if (!player?.room) return gone;
         console.log(`[admin] ${player.name} ${player.room.code} otağından çıxarıldı`);
-        hub.kick(player);
+        hub.kick(player, msg.network === true);
         return null;
-      case 'ban':
-        if (!player) return gone;
+      case 'ban': {
+        const who = player ?? guard.gone().find((p) => p.id === msg.id);
+        if (!who) return gone;
         if (!HOURS.includes(msg.hours)) return 'Müddət səhvdir.';
-        if (!hub.ban(player.address, msg.hours)) return 'Bu ünvan bloklanmır: server oyunçuların əsl IP-sini görmür. Nginx-də X-Forwarded-For başlığını yoxlayın.';
-        console.log(`[admin] ${player.address} (${player.name}) ${msg.hours} saatlıq bloklandı`);
+        if (msg.network === true && LOOPBACK.test(who.address)) return 'Bu IP bloklanmır: server oyunçuların əsl IP-sini görmür. Nginx-də X-Forwarded-For başlığını yoxlayın.';
+        if (msg.network !== true && !who.device) return 'Bu brauzer özünü tanıtmır, onu yalnız IP ilə bloklamaq olar.';
+        // with the address also the browser: it does not come back over another line
+        const done = [who.device && guard.ban('device', who.device, msg.hours, who.name), msg.network === true && guard.ban('address', range(who.address).value, msg.hours, who.name)];
+        if (!done.includes(true)) return 'Blok siyahısı doludur.';
+        console.log(`[admin] ${who.name} bloklandı: ${msg.network === true ? who.address : 'cihaz'}, ${msg.hours || 'həmişəlik'}${msg.hours ? ' saat' : ''}`);
+        hub.enforce();
         return null;
+      }
+      case 'shut': {
+        const r = range(msg.address);
+        if (!r) return 'IP düzgün deyil. Nümunə: 85.132.1.77 və ya 85.132.1.0/24. IPv4 üçün ən geniş aralıq /16, IPv6 üçün /32-dir.';
+        if (!HOURS.includes(msg.hours)) return 'Müddət səhvdir.';
+        if (!guard.ban('address', r.value, msg.hours)) return 'Blok siyahısı doludur.';
+        console.log(`[admin] ${r.value} bloklandı`);
+        hub.enforce();
+        return null;
+      }
       case 'unban':
-        hub.banned.delete(msg.address);
+        guard.unban(msg.id);
+        return null;
+      case 'unname':
+        if (!player) return gone;
+        console.log(`[admin] "${player.name}" adı sıfırlandı`);
+        hub.unname(player);
+        return null;
+      case 'word':
+        if (!guard.addWord(cleanText(msg.word, 30))) return 'Söz ən azı 3 hərf olmalıdır.';
+        for (const p of hub.players.values()) if (guard.refuses(p.name)) hub.unname(p);
+        return null;
+      case 'unword':
+        guard.removeWord(msg.word);
+        return null;
+      case 'limit':
+        return guard.setLimit(msg.key, msg.n) ? null : 'Bu rəqəm olmaz.';
+      case 'pause':
+        if (typeof msg.on !== 'boolean') return 'Belə əmr yoxdur.';
+        guard.pause(msg.on);
+        console.log(`[admin] yeni yarışlar ${msg.on ? 'dayandırıldı' : 'açıldı'}`);
         return null;
       case 'close': {
         const room = hub.rooms.get(msg.code);
@@ -121,9 +159,10 @@ export class Admin {
 
   state() {
     const { hub } = this;
+    const { guard } = hub;
     const { records, daily, week } = hub.office;
     const all = [...hub.players.values()];
-    const person = (p) => ({ id: p.id, name: p.name, address: p.address, same: all.filter((o) => o.address === p.address).length, on: !!p.ws, away: !!p.away, screen: !!p.screen });
+    const person = (p) => ({ id: p.id, name: p.name, address: p.address, device: !!p.device, same: all.filter((o) => o.address === p.address).length, on: !!p.ws, away: !!p.away, screen: !!p.screen });
     const names = new Map();
     const seen = (name, where) => names.set(name, [...(names.get(name) ?? []), where]);
     for (const [track, rows] of Object.entries(records.data)) for (const r of rows) seen(r.name, track);
@@ -136,7 +175,11 @@ export class Admin {
       online: all.filter((p) => p.ws).length,
       rooms: [...hub.rooms.values()].map((r) => ({ code: r.code, solo: !!r.solo, hidden: r.opts.hidden, racing: r.racing, mode: r.opts.mode, track: r.opts.track, host: r.host, people: [...r.players.values(), ...r.screens].map(person) })),
       front: all.filter((p) => !p.room).map(person),
-      banned: [...hub.banned].map(([address, until]) => ({ address, minutes: Math.ceil((until - Date.now()) / 60_000) })).filter((b) => b.minutes > 0),
+      left: guard.gone().map((p) => ({ ...person(p), minutes: Math.floor((Date.now() - p.at) / 60_000) })),
+      bans: guard.bans().map(({ id, kind, value, name, until }) => ({ id, address: kind === 'address' ? value : null, name, minutes: until && Math.ceil((until - Date.now()) / 60_000) })),
+      words: guard.data.words,
+      limits: Object.keys(LIMITS).map((key) => ({ key, n: guard.limit(key), least: LIMITS[key][1], most: LIMITS[key][2] })),
+      paused: guard.data.paused,
       names: [...names].map(([name, where]) => ({ name, where })).sort((a, b) => a.name.localeCompare(b.name, 'az')),
     };
   }

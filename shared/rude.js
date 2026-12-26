@@ -11,6 +11,9 @@ const plain = (text) => text.toLowerCase().normalize('NFC').replace(/\u0307/g, '
 /** The same word typed without the letters of the Azerbaijani keyboard. */
 const fold = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').replace(/ə/g, 'e').replace(/ı/g, 'i');
 
+/** Only the letters, for a word that somebody else has forbidden. */
+export const letters = (text) => fold(plain(text)).replace(/[^\p{L}]/gu, '');
+
 const list = (words) => words.split(' ');
 // never part of a decent word
 const ANYWHERE = list('qəhbə qəhpə kahpe orospu gijdıllaq gicdıllaq dalbayob dalbayeb dolboeb долбоеб fuck bitch nigger nigga faggot whore hitler').map(fold);

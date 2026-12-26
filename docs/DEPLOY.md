@@ -94,7 +94,7 @@ sudo certbot --nginx -d ralli.example.com
 ```
 
 - `Host` olmasa, server brauzerlərin qoşulmasını rədd edir.
-- `X-Forwarded-For` olmasa, hamı bir ünvandan gəlmiş sayılır və eyni anda cəmi 40 nəfər qoşula bilir. Server bu başlığa yalnız proksi elə həmin kompüterdə işləyəndə inanır.
+- `X-Forwarded-For` olmasa, hamı bir ünvandan gəlmiş sayılır və eyni anda cəmi 40 nəfər qoşula bilir, IP bloku da işləmir. Server bu başlığa yalnız proksi elə həmin kompüterdə işləyəndə inanır.
 
 ## Yeniləmə
 
@@ -118,7 +118,7 @@ Günün yarışı və həftə Bakı vaxtı ilə gecə yarısı dəyişir. Saat q
 
 ## Admin səhifəsi
 
-Kimin oynadığını göstərir, oyunçunu çıxarır və ya IP-sini bloklayır, otağı bağlayır, adı cədvəllərdən silir, hamıya elan göndərir. Ünvanı və parolu `data/admin.txt` faylındadır: birinci sətir ünvan, ikinci sətir parol. Fayl yoxdursa, səhifə də yoxdur.
+Kimin oynadığını göstərir, oyunçunu çıxarır və ya bloklayır, adını sıfırlayır, otağı bağlayır, adı cədvəllərdən silir, hamıya elan göndərir. Limitlər və qadağan sözlər də oradadır. Ünvanı və parolu `data/admin.txt` faylındadır: birinci sətir ünvan, ikinci sətir parol. Fayl yoxdursa, səhifə də yoxdur.
 
 ```bash
 cd /var/www/masaustu-ralli && mkdir -p data
@@ -129,7 +129,10 @@ chmod 600 data/admin.txt && cat data/admin.txt
 Səhifə `https://SAYT/BİRİNCİ-SƏTİR` ünvanında açılır. Faylı dəyişəndə restart lazım deyil. Ünvan ən azı 8 işarə (latın hərfləri, rəqəm, `-`, `_`), parol ən azı 16 işarə olmalıdır.
 
 - Səhv parolu bir IP-dən 10 dəfə yazmaq olar, sonra 15 dəqiqə gözləmək lazımdır.
-- Blok bütün IP-yə aiddir, bir ofisin hamısı ola bilər. Restart blokları silir.
+- Blok ya yalnız cihaza, ya da bütün IP-yə aid olur. Cihaz bloku başqalarına toxunmur, amma brauzerin yaddaşını silən adam qayıda bilər. IP bloku eyni evdən, ofisdən və ya mobil operatordan olan başqalarını da bağlayır.
+- Bloklar, sözlər və limitlər `data/guard.json` faylında qalır, restart onları silmir.
+- Yeniləmədən əvvəl "Yeni yarışlar" düyməsi ilə dayandırın və gedən yarışların bitməsini gözləyin. Sonra yenidən açmağı unutmayın.
+- Səhifə oyunçuların IP-sini göstərir. Çıxanların siyahısı 24 saat yalnız yaddaşda, bloklananların IP-si isə blok bitənə qədər faylda qalır.
 
 ## Başqa port
 
@@ -142,4 +145,5 @@ Yeni portu firewall-da da açın.
 - **Loglar:** `pm2 logs masaustu-ralli`
 - **Səhifə açılmır:** 3-cü addımdakı `curl` `200` verirsə, səbəb firewall-dur.
 - **Port məşğuldur:** `sudo ss -ltnp | grep 5050` portu kimin tutduğunu göstərir.
+- **Çox adam bir yerdən qoşula bilmir:** admin səhifəsində "Bir IP-dən qoşulma" limitini artırın.
 - **Otaq tapılmır:** `ecosystem.config.cjs` faylında `instances` dəyəri `1` qalmalıdır. Otaqlar yaddaşda saxlanılır, nüsxələr bir-birinin otağını görmür.

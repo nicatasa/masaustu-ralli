@@ -6,6 +6,7 @@ import { dirname, extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Admin } from './admin.js';
 import { Daily } from './daily.js';
+import { Guard } from './guard.js';
 import { Hub } from './hub.js';
 import { Records } from './records.js';
 import { Week } from './week.js';
@@ -64,7 +65,7 @@ export function startServer(port, recordsFile, host) {
   const beside = (name) => recordsFile && join(dirname(recordsFile), name);
   const office = { records: new Records(recordsFile), daily: new Daily(beside('daily.json')), week: new Week(beside('week.json')) };
   const urls = [];
-  const hub = new Hub(office, urls);
+  const hub = new Hub(office, urls, new Guard(beside('guard.json')));
   const admin = new Admin(hub, beside('admin.txt'));
   const server = createServer((req, res) => (admin.owns(req.url) ? admin.handle(req, res) : serve(req, res)));
   hub.attach(server);

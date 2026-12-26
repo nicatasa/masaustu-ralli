@@ -3,13 +3,12 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { isIP } from 'node:net';
 import { WebSocketServer } from 'ws';
 import { CARS, COLORS, MAX_PLAYERS, PHRASES, cleanName, nth } from '../shared/catalog.js';
+import { DEVICE, Guard } from './guard.js';
 import { Room, randomCar } from './room.js';
 import { Solo } from './solo.js';
 import { LATE_MS } from './stalls.js';
 
 const LETTERS = 'ABCDEFHKLMNPRSTUXYZ';
-const MAX_ROOMS = 60;
-const MAX_CLIENTS = 300;
 const MAX_SCREENS = 8; // per room
 const COMEBACK_MS = 25_000;
 const MSG_PER_SECOND = 200;
@@ -17,21 +16,20 @@ const DRAW_MS = 500; // between two drawings of one player: a road is work for t
 const GRACE_MS = 6; // after a stall: read the waiting inputs first, then catch up
 const MAX_BACKLOG = 64 * 1024;
 const DEAD_BACKLOG = 1024 * 1024; // the other side stopped reading
-const MAX_PER_ADDRESS = 40; // open sockets plus seats kept for people who dropped; a whole office may share one address
-
 const MAX_MISSES = 30; // wrong room codes from one address between two pulses: a hidden room must not be found by trying
 
 const int = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : null);
 
 export class Hub {
-  constructor(office, urls = []) {
+  /** guard: what the owner has decided. */
+  constructor(office, urls = [], guard = new Guard()) {
     this.office = office;
+    this.guard = guard;
     this.day = office.daily.today().day;
     this.urls = urls;
     this.rooms = new Map();
     this.players = new Map(); // by token
     this.misses = new Map(); // wrong codes by address
-    this.banned = new Map(); // address: until when. A restart forgets it
     this.nextId = 1;
     this.clock = null;
   }
@@ -42,8 +40,8 @@ export class Hub {
     this.wss.on('connection', (ws, req) => {
       ws.on('error', () => ws.terminate()); // first: an unhandled socket error would stop the process
       ws.address = addressOf(req);
-      if (this.wss.clients.size > MAX_CLIENTS || this.fromAddress(ws.address) > MAX_PER_ADDRESS) return ws.terminate();
-      if (this.isBanned(ws.address)) return turnAway(ws);
+      if (this.wss.clients.size > this.guard.limit('clients') || this.fromAddress(ws.address) > this.guard.limit('perAddress')) return ws.terminate();
+      if (this.guard.shuts(ws.address)) return turnAway(ws);
       ws.alive = true;
       ws.on('pong', () => (ws.alive = true));
       this.welcome(ws);
@@ -70,39 +68,57 @@ export class Hub {
     this.wss?.close();
   }
 
-  isBanned(address) {
-    if (this.banned.get(address) > Date.now()) return true;
-    this.banned.delete(address);
-    return false;
-  }
-
-  /** The owner closes the door to an address. False if it is this computer: then a proxy hides who is who. */
-  ban(address, hours) {
-    if (LOOPBACK.test(address)) return false;
-    this.banned.set(address, Date.now() + hours * 3600_000);
-    for (const p of [...this.players.values()].filter((o) => o.address === address)) {
+  /** Puts out everybody who is here although the guard does not let them in any more. */
+  enforce() {
+    for (const p of [...this.players.values()].filter((o) => this.guard.shuts(o.address, o.device))) {
+      const { ws } = p;
       clearTimeout(p.bye);
       p.ws = null; // its seat is not kept
       this.leave(p);
       this.players.delete(p.token);
+      this.guard.goodbye(p);
+      if (ws) turnAway(ws);
     }
-    for (const ws of this.wss?.clients ?? []) if (ws.address === address) turnAway(ws);
+    for (const ws of this.wss?.clients ?? []) if (ws.readyState === 1 && this.guard.shuts(ws.address)) turnAway(ws);
     this.announce();
-    return true;
   }
 
-  /** Out of the room. A new tab is a new person, so a hidden room also gets a new code; from a listed one only a ban keeps them away. */
-  kick(player) {
+  /** Out of the room, this browser or everybody from this address. A new browser is a new person, so a hidden room also gets a new code. */
+  kick(player, network = false) {
     const { room } = player;
-    room.barred.add(player.id);
-    this.putOut(player, 'Sizi bu otaqdan çıxarıblar.');
+    room.barred.add(player.id).add(player.device);
+    if (network) room.barred.add(player.address);
+    const out = network ? this.members(room).filter((p) => p.address === player.address) : [player];
+    for (const p of out) this.putOut(p, 'Sizi bu otaqdan çıxarıblar.');
     if (!room.opts.hidden || room.empty) return;
     this.recode(room);
     room.sync();
   }
 
+  members(room) {
+    return [...room.players.values(), ...room.screens];
+  }
+
+  /** The owner does not like the name: this person gets another one and cannot take it back. */
+  unname(player) {
+    player.refused = player.name;
+    player.name = `Qonaq ${player.id}`;
+    const row = player.room?.roster.find((r) => r.id === player.id);
+    if (row) row.name = player.name; // the tables get the new one
+    player.room?.sync();
+    player.send({ t: 'notice', m: 'Adınız dəyişdirildi. Başqa ad seçin.' });
+    this.announce();
+  }
+
+  /** No new races, for example before an update. What has begun goes on. */
+  paused(player) {
+    if (!this.guard.data.paused) return false;
+    player.send({ t: 'err', m: 'Yeni yarışlar müvəqqəti dayandırılıb. Bir azdan yenidən yoxlayın.' });
+    return true;
+  }
+
   closeRoom(room) {
-    for (const p of [...room.players.values(), ...room.screens]) this.putOut(p, 'Bu otaq bağlandı.');
+    for (const p of this.members(room)) this.putOut(p, 'Bu otaq bağlandı.');
   }
 
   putOut(player, why) {
@@ -150,6 +166,8 @@ export class Hub {
   }
 
   hello(ws, msg) {
+    const device = typeof msg.device === 'string' && DEVICE.test(msg.device) ? msg.device : null;
+    if (device && this.guard.shuts(null, device)) return void turnAway(ws);
     let player = typeof msg.token === 'string' ? this.players.get(msg.token) : null;
     if (player) {
       clearTimeout(player.bye);
@@ -170,6 +188,7 @@ export class Hub {
     }
     player.ws = ws;
     player.address = ws.address;
+    player.device = device; // the browser, as long as it keeps its storage
     player.away = msg.away === true; // the spreadsheet stays open over a lost connection, not over a reload
     if (player.room && player.screen !== (msg.tv === true)) { // the tab of a big screen became a player, or the other way round
       this.leave(player);
@@ -190,13 +209,18 @@ export class Hub {
     player.bye = setTimeout(() => {
       this.leave(player);
       this.players.delete(player.token);
+      this.guard.goodbye(player);
       this.announce();
     }, COMEBACK_MS).unref(); // the process may end without waiting for them
     this.announce();
   }
 
   profile(player, { name, car, color, pad }) {
-    player.name = cleanName(name) || player.name || `Qonaq ${player.id}`;
+    const wished = cleanName(name);
+    const refused = !!wished && (wished === player.refused || this.guard.refuses(wished));
+    player.name = (!refused && wished) || player.name || `Qonaq ${player.id}`;
+    if (refused && player.told !== wished) player.send({ t: 'notice', m: 'Bu ad olmaz, başqa ad yazın.' });
+    player.told = refused ? wished : null;
     player.car = int(car, 0, CARS.length - 1) ?? player.car;
     player.pad = pad === true; // a phone without a picture: this person looks at the big screen
     const wish = int(color, 0, COLORS.length - 1) ?? player.color;
@@ -214,10 +238,11 @@ export class Hub {
         this.create(player);
         break;
       case 'daily':
+        if (this.paused(player)) break;
         this.solo(player);
         break;
       case 'quick': {
-        const open = [...this.rooms.values()].filter((r) => r.audience().length && !r.full && !r.opts.hidden && !r.barred.has(player.id)).sort((a, b) => a.racing - b.racing || b.online().length - a.online().length);
+        const open = [...this.rooms.values()].filter((r) => r.audience().length && !r.full && !r.opts.hidden && !isBarred(r, player)).sort((a, b) => a.racing - b.racing || b.online().length - a.online().length);
         if (open[0]) this.enter(player, open[0]);
         else this.create(player);
         break;
@@ -246,6 +271,7 @@ export class Hub {
             if (Date.now() - player.drewAt < DRAW_MS) break;
             player.drewAt = Date.now();
           }
+          if (Array.isArray(msg.names)) msg.names = msg.names.map((n) => (this.guard.refuses(cleanName(n)) ? '' : n));
           if (msg.hidden === true && !room.opts.hidden) { // everybody has seen the old code in the list
             this.recode(room);
           }
@@ -265,7 +291,7 @@ export class Hub {
         }
         break;
       case 'start':
-        if (room?.host === player.id) {
+        if (room?.host === player.id && (room.cup || !this.paused(player))) {
           const problem = room.start();
           if (problem) player.send({ t: 'err', m: problem });
           else this.run();
@@ -314,7 +340,8 @@ export class Hub {
   }
 
   create(player, Kind = Room, screen = false) {
-    if (this.rooms.size >= MAX_ROOMS) return player.send({ t: 'err', m: 'Server doludur. Açıq otaqlardan birinə qoşulun.' });
+    if (this.paused(player)) return;
+    if (this.rooms.size >= this.guard.limit('rooms')) return player.send({ t: 'err', m: 'Server doludur. Açıq otaqlardan birinə qoşulun.' });
     this.enter(player, new Kind(this.newCode(), this.office), screen);
   }
 
@@ -342,7 +369,7 @@ export class Hub {
   /** As a player, or as a big screen that only shows the room. */
   enter(player, room, screen = false) {
     if (player.room === room && player.screen === screen) return room.sync();
-    if (room.barred.has(player.id)) return player.send({ t: 'err', m: 'Sizi bu otaqdan çıxarıblar.' });
+    if (isBarred(room, player)) return player.send({ t: 'err', m: 'Sizi bu otaqdan çıxarıblar.' });
     // checked before leaving: nobody should lose their own room because of a full one
     if (screen ? room.screens.size >= MAX_SCREENS : room.full) return player.send({ t: 'err', m: screen ? 'Bu otaq artıq kifayət qədər ekranda göstərilir.' : `Otaq doludur (${MAX_PLAYERS} nəfər).` });
     this.leave(player);
@@ -432,7 +459,7 @@ export class Hub {
   }
 }
 
-const LOOPBACK = /^(::1|(::ffff:)?127\.[\d.]+)$/;
+export const LOOPBACK = /^(::1|(::ffff:)?127\.[\d.]+)$/;
 
 /**
  * Behind a proxy on this computer every socket comes from here, and the proxy says for whom. Only the last address
@@ -454,9 +481,11 @@ function network(ip) {
   return `${all.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(':')}::`;
 }
 
+const isBarred = (room, { id, device, address }) => room.barred.has(id) || (!!device && room.barred.has(device)) || room.barred.has(address);
+
 /** 4003 tells the browser not to try again. */
 function turnAway(ws) {
-  ws.send('{"t":"out","m":"Sizin üçün giriş müvəqqəti bağlanıb."}');
+  ws.send('{"t":"out","m":"Sizin üçün giriş bağlanıb."}');
   ws.close(4003);
   setTimeout(() => ws.terminate(), 1000).unref(); // whoever does not answer must not keep the place of somebody else
 }

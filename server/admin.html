@@ -22,10 +22,15 @@
   <form id="sayForm" class="sheet line"><label for="say">Hamıya elan</label><input id="say" maxlength="140" placeholder="Məsələn: 5 dəqiqəyə yenilənmə olacaq" autocomplete="off"><button class="plain">Göndər</button></form>
   <section class="sheet"><h2>Otaqlar</h2><div id="rooms"></div></section>
   <section class="sheet"><h2>Ana səhifədə</h2><ul id="front" class="folk"></ul></section>
-  <section class="sheet"><h2>Bloklananlar</h2><ul id="banned" class="folk"></ul></section>
-  <section class="sheet"><h2>Cədvəllərdəki adlar</h2><input id="find" placeholder="Ad axtar" aria-label="Ad axtar" autocomplete="off"><ul id="names" class="folk"></ul></section>
+  <section class="sheet"><h2>Bu yaxınlarda çıxanlar</h2><ul id="left" class="folk long"></ul></section>
+  <section class="sheet"><h2>Bloklananlar</h2><ul id="bans" class="folk long"></ul>
+    <form id="shutForm" class="line"><label for="shut">IP blokla</label><input id="shut" placeholder="85.132.1.77 və ya 85.132.1.0/24" autocomplete="off"><button class="plain red">Blokla</button></form></section>
+  <section class="sheet"><h2>Qadağan sözlər</h2><p>Bu sözlərin olduğu adlar qəbul edilmir. Məlum söyüşlər onsuz da bağlıdır.</p><ul id="words" class="tags"></ul>
+    <form id="wordForm" class="line"><label for="word">Yeni söz</label><input id="word" maxlength="30" autocomplete="off"><button class="plain">Əlavə et</button></form></section>
+  <section class="sheet"><h2>Cədvəllərdəki adlar</h2><input id="find" placeholder="Ad axtar" aria-label="Ad axtar" autocomplete="off"><ul id="names" class="folk long"></ul></section>
+  <section class="sheet"><h2>Ayarlar</h2><ul id="settings" class="folk"></ul></section>
 </main>
-<dialog id="ask"><p id="question"></p><form method="dialog" id="answers"></form></dialog>
+<dialog id="ask"><form method="dialog"><p id="question"></p><div id="fields"></div><p id="hint"></p><div id="answers"></div></form></dialog>
 <p id="toast" class="toast" role="alert" hidden></p>
 </body>
 </html>

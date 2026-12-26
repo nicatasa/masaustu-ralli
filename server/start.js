@@ -11,7 +11,7 @@ try {
   console.log('');
   for (const sig of ['SIGINT', 'SIGTERM'])
     process.on(sig, () => {
-      for (const store of Object.values(app.office)) store.flush();
+      for (const store of [...Object.values(app.office), app.hub.guard]) store.flush();
       process.exit(0);
     });
 } catch (err) {

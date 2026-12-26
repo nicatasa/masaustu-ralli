@@ -22,7 +22,18 @@ small { display: block; color: var(--muted); font-size: 14px; font-weight: 500; 
 .none { color: var(--muted); }
 .red { background: #fde4e2; color: #a81b13; }
 .red:hover { background: #f9cfcc; }
-#names { max-height: 420px; overflow: auto; }
+.folk li { flex-wrap: wrap; }
+.folk li > span { flex: 1 1 170px; }
+.long { max-height: 420px; overflow: auto; }
+form.line { margin-top: 14px; }
+#fields label { display: block; margin-top: 14px; }
+select { width: 100%; margin-top: 4px; padding: 11px 10px; border: 2px solid #c6d0e6; border-radius: 9px; background: #fff; color: inherit; font: inherit; }
+#hint { margin-top: 12px; color: #a81b13; font-weight: 700; }
+#hint:empty { display: none; }
+.tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.tags button { border-radius: 99px; }
+.folk input { width: 90px; }
 #ask { width: min(440px, calc(100vw - 24px)); }
 #answers { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 #answers button { flex: 1 1 100px; }
+@media (max-width: 560px) { .folk li:has(button ~ button) > span { flex-basis: 100%; } .folk li:has(button ~ button) button { flex: 1 1 auto; padding-inline: 10px; white-space: nowrap; } }

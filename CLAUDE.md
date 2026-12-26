@@ -92,7 +92,7 @@ Props are scattered in one seeded sequence, so changing a track's `pts`, `width`
 | Living table | `shared/alive.js`: the server only decides when something begins, the rest follows from the tick. Drawn by `Extras` in `scene.js` |
 | Drawn track | `shared/drawing.js` turns a hand-drawn loop into control points and says what is wrong with it. It travels as `opts.own` in every room message, so it has to stay small. The editor is `draw.js` |
 | Television | `tv.js` (its lobby), `director.js` (whom to follow), `qr.js`, `View.setWhole` |
-| Admin page | `server/admin.js`, `server/admin.html`, `public/js/admin.js`. Address and password are in `data/admin.txt`, never in the code. What it does to people is in `Hub` (`kick`, `ban`, `closeRoom`), every `Store` of the office needs `forget(name)` |
+| Admin page | `server/admin.js`, `server/admin.html`, `public/js/admin.js`. Address and password are in `data/admin.txt`, never in the code. What the owner has decided (bans, forbidden words, limits, pause) is in `server/guard.js` and outlives a restart; what it does to people is in `Hub` (`enforce`, `kick`, `unname`, `closeRoom`). The game does not decide for the owner how far a measure goes: the page offers the choices and says whom they hit. A ban is on a browser (`device`, a random id in its storage) or on an address. Every `Store` of the office needs `forget(name)` |
 | Boss key | `boss.js`, `hideGame` in `main.js`, `Race.asleep` |
 | Champion of the week | `server/week.js`; `crownSpot` in `cars.js` |
 

@@ -1,6 +1,18 @@
 /** One socket that reconnects by itself and gives the same seat back after a reload. */
 const KEY = 'ralli.token';
+const DEVICE = 'ralli.device';
 const OF_ROOM = new Set(['room', 'race', 's', 'ev', 'say', 'results']);
+
+/** Tells this browser from the others behind the same address. Not crypto.randomUUID: that needs https. */
+function device() {
+  try {
+    let id = localStorage.getItem(DEVICE);
+    if (!id) localStorage.setItem(DEVICE, (id = [...crypto.getRandomValues(new Uint8Array(12))].map((n) => n.toString(16).padStart(2, '0')).join('')));
+    return id;
+  } catch {
+    return undefined; // no storage: the server only knows the address
+  }
+}
 
 export class Net {
   constructor({ profile, on, onState }) {
@@ -19,7 +31,7 @@ export class Net {
     this.ws = ws;
     ws.onopen = () => {
       this.tries = 0;
-      this.send({ t: 'hello', token: sessionStorage.getItem(KEY) ?? undefined, ...this.profile() });
+      this.send({ t: 'hello', token: sessionStorage.getItem(KEY) ?? undefined, device: device(), ...this.profile() });
       this.onState(true);
     };
     ws.onmessage = (e) => {

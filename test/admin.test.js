@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { WebSocket } from 'ws';
+import { Guard } from '../server/guard.js';
 import { startServer } from '../server/index.js';
 import { connectTo } from './player.js';
 
@@ -16,7 +17,7 @@ before(async () => (app = await startServer(0, join(dir, 'records.json'))));
 after(() => {
   app.hub.close();
   app.server.close();
-  for (const store of Object.values(app.office)) clearTimeout(store.timer);
+  for (const store of [...Object.values(app.office), app.hub.guard]) clearTimeout(store.timer);
   rmSync(dir, { recursive: true, force: true });
 });
 const write = (text) => writeFileSync(join(dir, 'admin.txt'), text);
@@ -27,7 +28,7 @@ async function order(msg, { password = PASSWORD, from = '10.9.9.9' } = {}) {
 }
 
 /** Somebody with an address of their own, as if a proxy had said so. */
-async function visitor(name, address) {
+async function visitor(name, address, device) {
   const ws = new WebSocket(`ws://localhost:${app.port}/ws`, { headers: { 'x-forwarded-for': address } });
   const got = [];
   const waits = [];
@@ -43,7 +44,7 @@ async function visitor(name, address) {
     if (old) done(old);
     else waits.push({ t, ok, done });
   });
-  ws.on('open', () => ws.send(JSON.stringify({ t: 'hello', name })));
+  ws.on('open', () => ws.send(JSON.stringify({ t: 'hello', name, device })));
   await Promise.race([wait('welcome'), closed]);
   return { ws, got, wait, closed, send: (m) => ws.send(JSON.stringify(m)) };
 }
@@ -121,47 +122,157 @@ test('a room is closed in the middle of a race; the other rooms go on', { timeou
   for (const p of [a, b, tv]) p.ws.close();
 });
 
-test('a ban closes the door to an address until it is lifted or over, and to nobody else', { timeout: 20000 }, async () => {
-  const bad = await visitor('Pis', '10.0.2.1');
-  const twin = await visitor('Qonşu', '10.0.2.1');
-  const good = await visitor('Yaxşı', '10.0.2.2');
-  await Promise.all([twin, good].map((p) => p.wait('welcome')));
+test('the owner decides how far a ban goes: one browser, or the whole address with it', { timeout: 20000 }, async () => {
+  const phone = 'a'.repeat(24);
+  const laptop = 'b'.repeat(24);
+  const bad = await visitor('Pis', '10.0.2.1', phone);
+  const twin = await visitor('Qonşu', '10.0.2.1', laptop);
   const { id } = await bad.wait('welcome');
-  bad.send({ t: 'create' });
-  await bad.wait('room');
-  const person = (await order({ do: 'state' })).rooms.flatMap((r) => r.people).find((p) => p.id === id);
-  assert.equal(person.same, 2);
-  const state = await order({ do: 'ban', id, hours: 1 });
-  assert.deepEqual(state.banned, [{ address: '10.0.2.1', minutes: 60 }]);
-  assert.deepEqual(await Promise.all([bad.closed, twin.closed]), [4003, 4003]);
-  assert.ok(![...app.hub.players.values()].some((p) => p.address === '10.0.2.1'), 'no seat is kept');
-  const again = await visitor('Pis', '10.0.2.1');
-  assert.equal(await again.closed, 4003);
-  assert.deepEqual(again.got.map((m) => m.t), ['out']);
-  assert.equal(good.ws.readyState, 1);
-  assert.equal((await order({ do: 'unban', address: '10.0.2.1' })).banned.length, 0);
-  const free = await visitor('Pis', '10.0.2.1');
-  await free.wait('welcome');
-  app.hub.banned.set('10.0.2.9', Date.now() - 1);
-  assert.equal(app.hub.isBanned('10.0.2.9'), false);
-  for (const p of [good, free]) p.ws.close();
+  let state = await order({ do: 'ban', id, network: false, hours: 1 });
+  assert.deepEqual(state.bans.map((b) => [b.address, b.name, b.minutes]), [[null, 'Pis', 60]]);
+  assert.equal(await bad.closed, 4003);
+  assert.equal(twin.ws.readyState, 1, 'the neighbour plays on');
+  assert.equal(await (await visitor('Pis', '10.0.2.7', phone)).closed, 4003, 'also over another line');
+  assert.ok(!JSON.stringify(state).includes(phone), 'what tells browsers apart is nobody else s business');
+
+  const again = await visitor('Yenə', '10.0.2.1', 'c'.repeat(24)); // another browser
+  state = await order({ do: 'ban', id: (await again.wait('welcome')).id, network: true, hours: 0 });
+  assert.deepEqual(await Promise.all([again.closed, twin.closed]), [4003, 4003]);
+  assert.deepEqual(state.bans.filter((b) => b.address).map((b) => [b.address, b.minutes]), [['10.0.2.1', 0]]);
+  assert.equal(await (await visitor('Başqa', '10.0.2.1')).closed, 4003);
+  for (const b of state.bans) await order({ do: 'unban', id: b.id });
+  const free = await visitor('Pis', '10.0.2.1', phone);
+  assert.equal(free.ws.readyState, 1);
+  free.ws.close();
+});
+
+test('somebody who has already gone can still be banned', { timeout: 20000 }, async () => {
+  app.hub.guard.goodbye({ id: 9001, name: 'Qaçan', address: '10.0.6.1', device: 'd'.repeat(24) });
+  assert.equal((await order({ do: 'state' })).left[0].name, 'Qaçan');
+  assert.equal((await order({ do: 'ban', id: 9001, network: true, hours: 24 })).bans.length, 2);
+  assert.equal(await (await visitor('Qaçan', '10.0.6.1')).closed, 4003);
+  app.hub.guard.data.bans = [];
+});
+
+test('a range is shut by hand; the proxy and half of the world cannot be', { timeout: 20000 }, async () => {
+  const [inside, outside] = [await visitor('A', '10.7.7.7'), await visitor('B', '10.7.8.7')];
+  for (const address of ['127.0.0.1', '127.0.0.0/16', '::1', '10.0.0.0/8', '0.0.0.0/0', '1.2.3', 'x', '1.2.3.4/33', '1.2.3.4/24/1', '2a01::/16', 5, null]) assert.equal((await order({ do: 'shut', address, hours: 1 })).status, 400, String(address));
+  assert.equal((await order({ do: 'shut', address: '10.7.7.0/24', hours: 5 })).status, 400, 'not one of the choices');
+  await order({ do: 'shut', address: '10.7.7.0/24', hours: 1 });
+  assert.equal(await inside.closed, 4003);
+  assert.equal(outside.ws.readyState, 1);
+  await order({ do: 'shut', address: '2a01:4f8:1:2::5', hours: 1 });
+  assert.equal(await (await visitor('C', '2a01:4f8:1:2:9::9')).closed, 4003, 'the same line');
+  assert.equal((await visitor('D', '2a01:4f8:1:3::5')).ws.readyState, 1);
+  app.hub.guard.data.bans = [];
+  outside.ws.close();
+});
+
+test('put out for everybody from an address, if the owner wants it so', { timeout: 20000 }, async () => {
+  const host = await visitor('Sahib', '10.0.7.1');
+  host.send({ t: 'create' });
+  const { code } = await host.wait('room');
+  const [bad, friend] = [await visitor('Pis', '10.0.7.2'), await visitor('Dostu', '10.0.7.2')];
+  for (const p of [bad, friend]) p.send({ t: 'join', code });
+  await host.wait('room', (r) => r.players.length === 3);
+  await order({ do: 'kick', id: (await bad.wait('welcome')).id, network: true });
+  await Promise.all([bad.wait('out'), friend.wait('out')]);
+  const third = await visitor('Yeni vərəq', '10.0.7.2');
+  third.send({ t: 'join', code });
+  await third.wait('err', (m) => /çıxarıblar/.test(m.m));
+  for (const p of [host, bad, friend, third]) p.ws.close();
+});
+
+test('a name is taken away, and a forbidden word is no name for anybody', { timeout: 20000 }, async () => {
+  const a = await visitor('Reklam.az', '10.0.8.1');
+  const { id } = await a.wait('welcome');
+  a.send({ t: 'create' });
+  await a.wait('room');
+  await order({ do: 'unname', id });
+  await a.wait('room', (r) => r.players[0].name === `Qonaq ${id}`);
+  a.send({ t: 'profile', name: 'Reklam.az', car: 3 });
+  assert.equal((await a.wait('room', (r) => r.players[0].car === 3)).players[0].name, `Qonaq ${id}`);
+  a.send({ t: 'profile', name: 'Kazino55', car: 2 });
+  await a.wait('room', (r) => r.players[0].name === 'Kazino55');
+  for (const word of ['', 'ab', '123', 5]) assert.equal((await order({ do: 'word', word })).status, 400, String(word));
+  assert.deepEqual((await order({ do: 'word', word: 'kazino' })).words, ['kazino']);
+  await a.wait('room', (r) => r.players[0].car === 2 && r.players[0].name === `Qonaq ${id}`);
+  a.send({ t: 'opts', names: ['K a z i n o', 'Göylər'] });
+  assert.deepEqual((await a.wait('room', (r) => r.opts.names[1])).opts.names, ['', 'Göylər']);
+  assert.deepEqual((await order({ do: 'unword', word: 'kazino' })).words, []);
+  a.ws.close();
+});
+
+test('no new races before an update, but what has begun goes on', { timeout: 20000 }, async () => {
+  const [a, b] = [await visitor('A', '10.0.9.1'), await visitor('B', '10.0.9.2')];
+  for (const p of [a, b]) p.send({ t: 'create' });
+  const { code } = await a.wait('room');
+  await b.wait('room');
+  a.send({ t: 'start' });
+  await a.wait('s');
+  assert.equal((await order({ do: 'pause', on: true })).paused, true);
+  b.send({ t: 'start' });
+  assert.match((await b.wait('err')).m, /dayandırılıb/);
+  b.send({ t: 'leave' });
+  b.send({ t: 'daily' });
+  b.send({ t: 'create' });
+  b.send({ t: 'ping', c: 1 });
+  await b.wait('pong');
+  assert.equal(b.got.filter((m) => m.t === 'err').length, 3);
+  assert.equal(app.hub.rooms.get(code).racing, true);
+  await order({ do: 'pause', on: false });
+  b.send({ t: 'daily' });
+  await b.wait('race');
+  for (const p of [a, b]) p.ws.close();
+});
+
+test('the owner sets the limits, within reason', { timeout: 20000 }, async () => {
+  for (const [key, n] of [['perAddress', 0], ['perAddress', '5'], ['clients', 1e9], ['rooms', 1.5], ['nope', 5], ['constructor', 5]]) assert.equal((await order({ do: 'limit', key, n })).status, 400, `${key} ${n}`);
+  await order({ do: 'limit', key: 'perAddress', n: 1 });
+  const first = await visitor('Bir', '10.0.10.1');
+  assert.notEqual(await (await visitor('İki', '10.0.10.1')).closed, 4003);
+  assert.equal(first.ws.readyState, 1);
+  await order({ do: 'limit', key: 'perAddress', n: 40 });
+  first.ws.close();
+});
+
+test('decisions outlive a restart, and a file that was spoiled by hand does not stop the server', () => {
+  const file = join(dir, 'guard-test.json');
+  const guard = new Guard(file);
+  guard.ban('address', '10.1.0.0/16', 0, 'A');
+  guard.ban('device', 'e'.repeat(24), 1);
+  guard.addWord('kazino');
+  guard.setLimit('rooms', 7);
+  guard.pause(true);
+  guard.flush();
+  const next = new Guard(file);
+  assert.deepEqual([next.shuts('10.1.200.3'), next.shuts('10.2.0.1'), next.shuts('10.2.0.1', 'e'.repeat(24)), next.refuses('KAZİNO 777'), next.limit('rooms'), next.data.paused], [true, false, true, true, 7, true]);
+  next.data.bans[1].until = Date.now() - 1;
+  assert.equal(next.shuts(null, 'e'.repeat(24)), false, 'over');
+  for (const g of [guard, next]) clearTimeout(g.timer);
+  for (const data of [{ bans: 5, words: 'x', limits: [1], paused: 'yes' }, { bans: [null, {}, { kind: 'address', value: '0.0.0.0/0', until: 0 }, { kind: 'x', value: 'y', until: 0 }], words: [1, 'a'], limits: { rooms: -5, x: 1 } }]) {
+    writeFileSync(file, JSON.stringify(data));
+    const g = new Guard(file);
+    assert.deepEqual([g.bans(), g.data.words, g.limit('rooms'), g.data.paused, g.shuts('8.8.8.8', 'f'.repeat(24))], [[], [], 60, false, false]);
+    clearTimeout(g.timer);
+  }
 });
 
 test('whoever is banned cannot hold sockets open by not answering', { timeout: 20000 }, async () => {
-  app.hub.banned.set('10.0.5.1', Date.now() + 60_000);
+  app.hub.guard.ban('address', '10.0.5.1', 1);
   const mute = connect(app.port, 'localhost');
   mute.on('error', () => {}).resume();
   mute.write(`GET /ws HTTP/1.1\r\nHost: localhost:${app.port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${Buffer.alloc(16).toString('base64')}\r\nSec-WebSocket-Version: 13\r\nX-Forwarded-For: 10.0.5.1\r\n\r\n`);
   const began = performance.now();
   await new Promise((done) => mute.on('close', done));
   assert.ok(performance.now() - began < 5000);
-  app.hub.banned.clear();
+  app.hub.guard.data.bans = [];
 });
 
 test('an address that stands for everybody behind the proxy cannot be banned', { timeout: 20000 }, async () => {
   const p = await connectTo(app.port, { name: 'Yerli' });
-  const answer = await order({ do: 'ban', id: p.last.welcome.id, hours: 1 });
-  assert.deepEqual([answer.status, app.hub.banned.size], [400, 0]);
+  const answer = await order({ do: 'ban', id: p.last.welcome.id, network: true, hours: 1 });
+  assert.deepEqual([answer.status, app.hub.guard.bans().length], [400, 0]);
   p.ws.close();
 });
 
