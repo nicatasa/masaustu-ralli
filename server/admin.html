@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="az">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Ralli: idarəetmə</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="admin.css">
+<script type="module" src="js/admin.js"></script>
+</head>
+<body>
+<form id="login" class="sheet" hidden>
+  <h1>İdarəetmə</h1>
+  <label for="password">Parol</label>
+  <input id="password" type="password" autocomplete="current-password" required>
+  <button class="big">Daxil ol</button>
+</form>
+<main id="panel" hidden>
+  <header><h1>Ralli</h1><p id="stats"></p><button class="plain" id="logout">Çıx</button></header>
+  <form id="sayForm" class="sheet line"><label for="say">Hamıya elan</label><input id="say" maxlength="140" placeholder="Məsələn: 5 dəqiqəyə yenilənmə olacaq" autocomplete="off"><button class="plain">Göndər</button></form>
+  <section class="sheet"><h2>Otaqlar</h2><div id="rooms"></div></section>
+  <section class="sheet"><h2>Ana səhifədə</h2><ul id="front" class="folk"></ul></section>
+  <section class="sheet"><h2>Bloklananlar</h2><ul id="banned" class="folk"></ul></section>
+  <section class="sheet"><h2>Cədvəllərdəki adlar</h2><input id="find" placeholder="Ad axtar" aria-label="Ad axtar" autocomplete="off"><ul id="names" class="folk"></ul></section>
+</main>
+<dialog id="ask"><p id="question"></p><form method="dialog" id="answers"></form></dialog>
+<p id="toast" class="toast" role="alert" hidden></p>
+</body>
+</html>

@@ -16,4 +16,9 @@ export class Records extends Store {
     this.save();
     return list.findIndex((r) => r.name === name) + 1;
   }
+
+  forget(name) {
+    this.data = Object.fromEntries(Object.entries(this.data).map(([track, rows]) => [track, rows.filter((r) => r.name !== name)]));
+    this.save();
+  }
 }

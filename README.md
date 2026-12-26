@@ -166,6 +166,8 @@ Port `PORT` mühit dəyişəni ilə dəyişir, standart dəyər `5050`-dir.
 
 Oyunda hesab və parol yoxdur: ünvanı bilən hər kəs qoşula bilər. Söyüş olan adlar qəbul edilmir (`shared/rude.js`), amma bu, sadə filtrdir.
 
+Serverin sahibi üçün gizli ünvanda admin səhifəsi var, necə açıldığı [docs/DEPLOY.md](docs/DEPLOY.md) faylındadır.
+
 ## Şriftlər
 
 [Onest](https://fonts.google.com/specimen/Onest) və [Paytone One](https://fonts.google.com/specimen/Paytone+One), SIL Open Font License 1.1.

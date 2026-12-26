@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { networkInterfaces } from 'node:os';
 import { dirname, extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Admin } from './admin.js';
 import { Daily } from './daily.js';
 import { Hub } from './hub.js';
 import { Records } from './records.js';
@@ -62,16 +63,17 @@ function lanAddresses() {
 export function startServer(port, recordsFile, host) {
   const beside = (name) => recordsFile && join(dirname(recordsFile), name);
   const office = { records: new Records(recordsFile), daily: new Daily(beside('daily.json')), week: new Week(beside('week.json')) };
-  const server = createServer(serve);
   const urls = [];
   const hub = new Hub(office, urls);
+  const admin = new Admin(hub, beside('admin.txt'));
+  const server = createServer((req, res) => (admin.owns(req.url) ? admin.handle(req, res) : serve(req, res)));
   hub.attach(server);
   return new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen({ port, host }, () => {
       const real = server.address().port;
       if (!host) urls.push(...lanAddresses().map((ip) => `http://${ip}:${real}`));
-      resolve({ server, hub, office, port: real, urls });
+      resolve({ server, hub, office, admin, port: real, urls });
     });
   });
 }

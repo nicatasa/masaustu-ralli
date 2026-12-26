@@ -1,0 +1,28 @@
+/* the page of the owner: a plain list that also works on a phone */
+html, body { height: auto; min-height: 100%; overflow: auto; }
+h1 { font: 400 30px/1.1 var(--toy); }
+#login { width: min(360px, calc(100vw - 28px)); margin: 18vh auto 0; display: grid; gap: 12px; }
+label { font-weight: 700; }
+input { width: 100%; min-width: 0; padding: 11px 13px; border: 2px solid #c6d0e6; border-radius: 9px; font-size: 16px; }
+#panel { max-width: 860px; margin: 0 auto; padding: 18px 14px 60px; display: grid; gap: 18px; }
+#panel > header { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; color: #fff; }
+#panel > header p { flex: 1; font-variant-numeric: tabular-nums; }
+#panel > header .plain { color: var(--ink); }
+.line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.line input { flex: 1 1 220px; width: auto; }
+#find { margin-top: 12px; }
+.card { border: 2px solid var(--mist); border-radius: 10px; padding: 12px 14px; margin-top: 12px; }
+.card header { display: flex; align-items: center; gap: 12px; }
+.card header div { flex: 1; min-width: 0; }
+.card header b { font: 400 20px/1.2 var(--toy); color: var(--blue); }
+.folk { margin-top: 10px; }
+.folk li { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 2px solid var(--mist); }
+.folk li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 700; }
+small { display: block; color: var(--muted); font-size: 14px; font-weight: 500; }
+.none { color: var(--muted); }
+.red { background: #fde4e2; color: #a81b13; }
+.red:hover { background: #f9cfcc; }
+#names { max-height: 420px; overflow: auto; }
+#ask { width: min(440px, calc(100vw - 24px)); }
+#answers { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+#answers button { flex: 1 1 100px; }

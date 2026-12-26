@@ -40,6 +40,11 @@ export class Daily extends Store {
     return { place: runs.indexOf(run) + 1, better: true, best: run.s };
   }
 
+  forget(name) {
+    this.data.runs = this.runs().filter((r) => r.name !== name);
+    this.save();
+  }
+
   table() {
     return this.runs().map(({ name, color, s }) => ({ name, color, s }));
   }

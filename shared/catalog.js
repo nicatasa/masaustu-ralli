@@ -10,10 +10,12 @@ export function nth(n) {
 /** The New Year table stands behind the menu from the middle of December to the middle of January. */
 export const festive = (date = new Date()) => (date.getMonth() === 11 && date.getDate() >= 15) || (date.getMonth() === 0 && date.getDate() <= 15);
 
+/** One line of text without anything that could hide or break it. */
+export const cleanText = (v, max) => (typeof v === 'string' ? v.replace(/[\p{C}<>]/gu, '').replace(/\s+/g, ' ').trim().slice(0, max).trim() : '');
+
 /** What is left of a name that somebody typed, nothing if it is a swear word. The browser needs the same result to find its own rows in the tables. */
 export function cleanName(v) {
-  if (typeof v !== 'string') return '';
-  const name = v.replace(/[\p{C}<>]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 14).trim();
+  const name = cleanText(v, 14);
   return rude(name) ? '' : name;
 }
 

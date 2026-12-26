@@ -28,6 +28,7 @@ export class Room {
     this.office = office;
     this.players = new Map();
     this.screens = new Set(); // big screens: they see everything and drive nothing
+    this.barred = new Set(); // ids of those whom the owner of the server has put out
     this.host = 0;
     this.opts = { track: 'desk', own: null, mode: 'race', laps: 3, fill: 6, level: 'normal', items: true, teams: false, alive: true, hidden: false, names: ['', ''] };
     this.circuit = 'desk'; // to come back to after an arena

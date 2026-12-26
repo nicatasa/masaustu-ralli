@@ -612,9 +612,9 @@ export function buildHelp() {
 }
 
 let toastTimer = 0;
-export function toast(text) {
+export function toast(text, ms = 3800) {
   $('toast').textContent = text;
   $('toast').hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => ($('toast').hidden = true), 3800);
+  toastTimer = setTimeout(() => ($('toast').hidden = true), ms);
 }

@@ -32,7 +32,7 @@ export class Net {
       this.on[m.t]?.(m);
     };
     ws.onclose = (e) => {
-      if (e.code === 4000) return; // the same seat was opened in another tab
+      if (e.code === 4000 || e.code === 4003) return; // the same seat was opened in another tab, or the door is closed
       this.onState(false);
       setTimeout(() => this.open(), Math.min(4000, 400 * 2 ** this.tries++));
     };

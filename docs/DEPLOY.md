@@ -116,6 +116,21 @@ Restart gedən yarışları və açıq otaqları bağlayır. Rekordlar, günün 
 
 Günün yarışı və həftə Bakı vaxtı ilə gecə yarısı dəyişir. Saat qurşağı `ecosystem.config.cjs` faylında `TZ` dəyəridir, serverin öz saatına toxunmaq lazım deyil.
 
+## Admin səhifəsi
+
+Kimin oynadığını göstərir, oyunçunu çıxarır və ya IP-sini bloklayır, otağı bağlayır, adı cədvəllərdən silir, hamıya elan göndərir. Ünvanı və parolu `data/admin.txt` faylındadır: birinci sətir ünvan, ikinci sətir parol. Fayl yoxdursa, səhifə də yoxdur.
+
+```bash
+cd /var/www/masaustu-ralli && mkdir -p data
+printf '%s\n%s\n' "usta-$(openssl rand -hex 5)" "$(openssl rand -base64 24)" > data/admin.txt
+chmod 600 data/admin.txt && cat data/admin.txt
+```
+
+Səhifə `https://SAYT/BİRİNCİ-SƏTİR` ünvanında açılır. Faylı dəyişəndə restart lazım deyil. Ünvan ən azı 8 işarə (latın hərfləri, rəqəm, `-`, `_`), parol ən azı 16 işarə olmalıdır.
+
+- Səhv parolu bir IP-dən 10 dəfə yazmaq olar, sonra 15 dəqiqə gözləmək lazımdır.
+- Blok bütün IP-yə aiddir, bir ofisin hamısı ola bilər. Restart blokları silir.
+
 ## Başqa port
 
 Öz kompüterinizdə `ecosystem.config.cjs` faylında `PORT` dəyərini dəyişin və "Yeniləmə" addımlarını təkrarlayın. Faylı yalnız serverdə dəyişsəniz, növbəti yeniləmə onu köhnə dəyərlə əvəz edəcək.

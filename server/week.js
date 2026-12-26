@@ -29,6 +29,12 @@ export class Week extends Store {
     this.save();
   }
 
+  forget(name) {
+    this.data.table = this.table().filter((r) => r.name !== name);
+    if (this.data.last?.name === name) this.data.last = null;
+    this.save();
+  }
+
   of(name) {
     const i = this.table().findIndex((r) => r.name === name);
     return i < 0 ? null : { place: i + 1, pts: this.data.table[i].pts };

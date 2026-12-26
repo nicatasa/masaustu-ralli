@@ -217,6 +217,11 @@ const net = new Net({
       if (tv && !room) leaveRoom();
       setAddress(); // nor stay in the address bar
     },
+    out(m) {
+      if (room) leaveRoom();
+      toast(m.m, 8000);
+    },
+    notice: (m) => toast(m.m, 12000),
     moved: () => toast('Oyun başqa vərəqdə açıldı. Bu vərəqi bağlaya bilərsiniz.'),
   },
 });

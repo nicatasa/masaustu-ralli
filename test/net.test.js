@@ -60,3 +60,14 @@ test('whoever leaves while the connection is lost does not find the room again',
   await next('rooms');
   assert.deepEqual([player.room, app.hub.rooms.has(code), heard.includes('room')], [null, false, false]);
 });
+
+test('a browser that was turned away does not knock again', { timeout: 5000 }, async (t) => {
+  const { net, heard, player } = await tab(t, 'Bloklanan');
+  const { ws } = net;
+  const closed = new Promise((done) => ws.addEventListener('close', done));
+  player.ws.close(4003);
+  await closed;
+  await new Promise((done) => setTimeout(done, 700)); // the first try would come after 400 ms
+  assert.equal(net.ws, ws);
+  assert.ok(!heard.includes('off'));
+});
