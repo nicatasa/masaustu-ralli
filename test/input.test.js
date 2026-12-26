@@ -7,18 +7,19 @@ const listeners = {};
 const stickListeners = {};
 const listen = (type, f) => (listeners[type] ??= []).push(f);
 let finger = null; // the touch button under it
-let knob = '0'; // how far the knob on the steering pad of a phone is bent
+let knob = 0; // how far the knob on the steering pad of a phone is bent
 globalThis.addEventListener = listen;
+globalThis.removeEventListener = (type, f) => listeners[type].splice(listeners[type].indexOf(f), 1);
 globalThis.matchMedia = () => ({ matches: false });
 globalThis.navigator ??= {};
 globalThis.document = {
   activeElement: null,
   addEventListener() {},
   querySelector: () => ({ addEventListener: listen }),
-  getElementById: () => ({ addEventListener: (type, f) => (stickListeners[type] = f), getBoundingClientRect: () => ({ left: 0, width: 300 }), style: { setProperty: (_, v) => (knob = String(v)) } }),
+  getElementById: () => ({ addEventListener: (type, f) => (stickListeners[type] = f), getBoundingClientRect: () => ({ left: 0, width: 300 }), style: { setProperty: (name, v) => name === '--x' && (knob = v) } }),
   elementFromPoint: () => ({ closest: () => finger && { dataset: { hold: finger } } }),
 };
-const { STICK, initInput, readInput, releaseAll } = await import('../public/js/input.js');
+const { STICK, initInput, readInput, releaseAll, setWay } = await import('../public/js/input.js');
 
 const pressed = [];
 initInput({ isActive: () => true, onKey: (code) => (pressed.push(code), false) });
@@ -83,26 +84,92 @@ test('a thumb slides from one touch button to the next, and may leave it a littl
   assert.equal(readInput().steer, 0);
 });
 
-test('the steering pad of a phone controller: a touch steers like a button, sliding on steers like a stick', () => {
-  const touch = (type, clientX, pointerId = 3) => {
-    const e = { clientX, pointerId, preventDefault() {} };
-    if (type === 'pointerdown') stickListeners.pointerdown(e);
-    else for (const f of listeners[type]) f(e);
-    return readInput().steer;
-  };
+const touch = (type, clientX, clientY = 100, pointerId = 3) => {
+  const e = { clientX, clientY, pointerId, preventDefault() {} };
+  if (type === 'pointerdown') stickListeners.pointerdown(e);
+  else for (const f of listeners[type]) f(e);
+};
+const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is not ${b}`);
+
+test('the steering pad as a wheel: a touch alone turns nothing, a small move turns a little', () => {
   finger = null;
-  assert.equal(touch('pointerdown', 40), -1); // the left half
-  assert.ok(Math.abs(touch('pointermove', 40 + STICK)) < 1e-9, 'half of the way back is straight ahead');
-  assert.equal(touch('pointermove', 40 + STICK * 2), 1);
-  assert.equal(touch('pointermove', 40 + STICK * 9), 1); // far away: the middle comes along
-  assert.ok(Math.abs(touch('pointermove', 40 + STICK * 8.5) - 0.5) < 1e-9, 'and steering back answers at once');
-  assert.equal(touch('pointermove', 10, 4), 0.5, 'another finger does not steer');
-  assert.equal(touch('pointerup', 0), 0);
-  assert.equal(touch('pointerdown', 200), 1); // the right half
-  assert.equal(knob, '1');
+  const at = (x) => (touch('pointermove', x), readInput().steer);
+  for (const from of [20, 280]) {
+    touch('pointerdown', from);
+    assert.equal(readInput().steer, 0, 'wherever the thumb comes down');
+    assert.equal(at(from + 5), 0, 'a thumb never lies quite still');
+    const [little, half] = [at(from + STICK * 0.3), at(from + STICK / 2)];
+    assert.ok(little > 0 && little < 0.12 && half > little && half < 0.35, `${little} ${half}`);
+    assert.equal(at(from + STICK), 1);
+    assert.equal(knob, 1);
+    assert.equal(at(from - STICK), -1);
+    at(from - STICK * 9); // far away: the middle comes along
+    near(at(from - STICK * 8), 0);
+    touch('pointermove', 0, 100, 4);
+    near(readInput().steer, 0);
+    touch('pointerup', 0);
+    assert.equal(readInput().steer, 0);
+  }
+  touch('pointerdown', 100);
+  at(200);
   releaseAll(); // a call, or the screen was locked: the thumb comes up unseen
   assert.equal(readInput().steer, 0);
-  assert.equal(knob, '0', 'the knob shows how the car steers');
+  assert.equal(knob, 0, 'the knob shows how the car steers');
+});
+
+test('the steering pad as a direction: the car turns the short way to where the thumb points', () => {
+  setWay('aim');
+  const car = (a) => ({ a, vx: Math.cos(a) * 300, vy: Math.sin(a) * 300, drift: 0 });
+  touch('pointerdown', 100);
+  assert.equal(readInput(car(0)).steer, 0);
+  touch('pointermove', 100, 100 + STICK); // down on the screen
+  assert.equal(readInput(car(0)).steer, 1);
+  assert.equal(readInput(car(Math.PI)).steer, -1);
+  near(readInput(car(Math.PI / 2)).steer, 0);
+  assert.equal(readInput().steer, 0, 'nobody drives');
+  touch('pointerup', 0);
+  assert.equal(readInput(car(0)).steer, 0, 'straight ahead without a thumb');
+  setWay('wheel');
+});
+
+test('the steering pad as two buttons: a tap corrects, holding steers with all force', () => {
+  setWay('keys');
+  touch('pointerdown', 40);
+  const first = readInput().steer;
+  assert.ok(first < -0.2 && first > -0.5, String(first));
+  for (let i = 0; i < 30; i++) readInput();
+  assert.equal(readInput().steer, -1);
+  touch('pointermove', 260); // the thumb slides over
+  assert.ok(readInput().steer > 0.2 && readInput().steer < 0.5);
+  touch('pointerup', 260);
+  assert.equal(readInput().steer, 0);
+  setWay('wheel');
+});
+
+test('leaning the phone steers, whichever way it is held', () => {
+  setWay('tilt');
+  touch('pointerdown', 100);
+  touch('pointermove', 100 + STICK);
+  assert.equal(readInput().steer, 1, 'a phone that does not tell how it leans is a wheel');
+  touch('pointerup', 0);
+  const held = (angle, beta, gamma) => {
+    globalThis.screen = { orientation: { angle } };
+    for (const f of listeners.deviceorientation) f({ beta, gamma });
+    return readInput().steer;
+  };
+  assert.equal(held(0, 40, 0), 0, 'upright and level');
+  assert.equal(held(0, 0, 40), 1);
+  assert.equal(held(0, 0, -40), -1);
+  for (const gamma of [-30, -89, 89]) { // lying on its side, flat or facing the driver
+    assert.equal(held(90, 40, gamma), 1);
+    assert.equal(held(270, 40, gamma), -1);
+    assert.equal(held(90, 2, gamma), 0, 'hands are never quite level');
+  }
+  const little = held(90, 12, -60);
+  assert.ok(little > 0 && little < 0.4, String(little));
+  setWay('wheel');
+  assert.equal(listeners.deviceorientation.length, 0);
+  assert.equal(readInput().steer, 0);
 });
 
 test('on a phone the steering pad also switch the car that is being watched', () => {

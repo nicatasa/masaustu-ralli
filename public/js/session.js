@@ -182,7 +182,7 @@ export class Race extends Session {
   step() {
     if (++this.stale > STALE_TICKS) for (const c of this.world.cars) if (c.id !== this.meId || !this.driving) c.steer *= 0.9;
     if (this.driving) {
-      const { steer, keys } = this.readInput();
+      const { steer, keys } = this.readInput(this.me);
       const input = [++this.seq, Math.round(steer * 100), keys];
       this.pending.push(input);
       if (this.pending.length > MAX_PENDING) this.pending.shift();

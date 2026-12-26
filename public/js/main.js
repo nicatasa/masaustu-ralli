@@ -8,7 +8,7 @@ import { engineSound, play, setVolume, wakeAudio } from './audio.js';
 import { BossSheet } from './boss.js';
 import { Director } from './director.js';
 import { Editor } from './draw.js';
-import { initInput, isTouch, readInput, releaseAll } from './input.js';
+import { WAYS, askTilt, canTilt, initInput, isTouch, readInput, releaseAll, setWay } from './input.js';
 import { Meter } from './meter.js';
 import { Net } from './net.js';
 import { Demo, Race } from './session.js';
@@ -35,7 +35,7 @@ const HOME = festive() ? 'ny' : 'desk'; // the table behind the front page
 const query = new URLSearchParams(location.search);
 let tv = query.has('tv'); // this page is the big screen of a room: it shows everything and drives nothing
 // pad: the picture is on the big screen, this phone only steers
-const me = { given: 0, name: cleanName(load('name', '')), car: pick('car', CARS), color: pick('color', COLORS), pad: query.has('pult') };
+const me = { given: 0, name: cleanName(load('name', '')), car: pick('car', CARS), color: pick('color', COLORS), pad: query.has('pult'), way: load('way', null) };
 // a television is nobody, even if this tab has just driven in the same race
 Object.defineProperty(me, 'id', { get: () => (tv ? null : me.given) });
 let room = null;
@@ -101,6 +101,15 @@ function arrange() {
   $('pad').hidden = !room?.screens || !(isTouch || me.pad);
   $('pad').setAttribute('aria-pressed', me.pad);
   $('pad').textContent = me.pad ? 'Telefon pultdur, şəkil böyük ekrandadır' : 'Telefonu pulta çevir';
+  // on the big screen the whole table lies still, and a direction there is the same direction on the phone
+  const way = WAYS.includes(me.way) && (me.way !== 'tilt' || canTilt()) ? me.way : remote() ? 'aim' : 'wheel';
+  setWay(way);
+  document.body.dataset.way = way;
+  $('steering').hidden = !(isTouch || remote());
+  for (const b of $('steering').querySelectorAll('button')) {
+    b.hidden = b.value === 'tilt' && !canTilt();
+    b.setAttribute('aria-pressed', b.value === way);
+  }
 }
 
 /* ---------- server messages ---------- */
@@ -601,6 +610,14 @@ $('newRoom').onclick = () => {
   enter({ t: 'create' });
 };
 $('bigScreen').onclick = () => watch();
+$('steering').onclick = async (e) => {
+  const { value } = e.target.closest('button') ?? {};
+  if (!value) return;
+  if (value === 'tilt' && !(await askTilt())) return toast('Telefon hərəkət sensoruna icazə vermədi. Brauzerin ayarlarından icazə verin və ya başqa üsul seçin.');
+  me.way = value;
+  save('way', value);
+  arrange();
+};
 $('pad').onclick = () => {
   me.pad = !me.pad;
   net.send({ t: 'profile', ...profile() });

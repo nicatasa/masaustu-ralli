@@ -154,6 +154,14 @@ function drive(world, c, dt) {
   c.vy = sin * vf + cos * vl;
 }
 
+/** The steering that turns a car towards this heading and holds it there. It undoes what `drive` does with the steering. */
+export function steerTowards(c, heading) {
+  const turn = wrapAngle(heading - c.a) * 12; // full steering from about 17 degrees on; more gains nothing
+  const steer = c.drift ? (turn - c.drift * 1.7) / 2.1 : turn / 3.5;
+  const back = c.vx * Math.cos(c.a) + c.vy * Math.sin(c.a) < 0;
+  return Math.max(-1, Math.min(1, back ? -steer : steer));
+}
+
 function fly(world, c, dt) {
   let onRamp = false;
   for (const r of world.track.ramps) {

@@ -72,7 +72,7 @@ New-NetFirewallRule -DisplayName "Masaustu Ralli" -Direction Inbound -Protocol T
 
 Döngədə drift düyməsini saxlayın. Maşının ətrafındakı halqa sarı və ya qırmızı olanda buraxsanız, sürət alırsınız.
 
-Telefonda ekran düymələri var, qaz avtomatikdir. Gamepad dəstəyi də var, amma bəzi brauzerlər onu yalnız HTTPS və ya `localhost` ünvanında açır.
+Telefonda qaz avtomatikdir. Necə döndərəcəyinizi otaqda özünüz seçirsiniz: coystik, sükan, düymələr və ya telefonu əymək (yalnız HTTPS ünvanında). Gamepad dəstəyi də var, amma bəzi brauzerlər onu yalnız HTTPS və ya `localhost` ünvanında açır.
 
 ### Rejimlər
 
@@ -112,7 +112,7 @@ Yarışda geridə qalanlara daha güclü silahlar düşür. Meydanda "öndəki" 
 ### Böyük ekran
 
 1. Televizora qoşulmuş kompüterdə oyunu açın, "Böyük ekran" düyməsini basın.
-2. Telefonun kamerasını ekrandakı QR koda tutun, telefon pult olacaq. Telefon ofisin Wi-Fi şəbəkəsində olmalıdır.
+2. Telefonun kamerasını ekrandakı QR koda tutun, telefon pult olacaq. Pultda standart üsul coystikdir: barmağı televizorda getmək istədiyiniz tərəfə çəkirsiniz.
 3. Yarışı birinci qoşulan adam öz telefonundan başladır.
 
 Televizordakı kompüterdə ekran qoruyucusunu və yuxu rejimini söndürün, oyun ekranı özü açıq saxlaya bilmir.

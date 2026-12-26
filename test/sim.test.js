@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BOT_PACE, botDrive, makeBrain } from '../shared/bots.js';
-import { BRAKE, DT, GAS, ITEM, USE, addCar, createWorld, packWorld, standings, stepWorld, timeLeft, touch, unpackWorld } from '../shared/sim.js';
+import { BRAKE, DRIFT, DT, GAS, ITEM, USE, addCar, createWorld, packWorld, standings, steerTowards, stepWorld, timeLeft, touch, unpackWorld } from '../shared/sim.js';
 import { TRACK_LIST, getTrack, makeRng, onRoad } from '../shared/tracks.js';
 
 const circuits = TRACK_LIST.filter((t) => !t.arena).map((t) => t.id);
@@ -157,4 +157,45 @@ test('standings: finished first, then distance', () => {
   b.total = 90;
   c.fin = 60;
   assert.deepEqual(standings(w).map((o) => o.id), [3, 2, 1]);
+});
+
+test('a car that is steered towards a heading gets there soon and does not swing around it, also in a drift', () => {
+  for (const turn of [0.3, 1.5, 3, -2]) for (const keys of [GAS, GAS | DRIFT]) {
+    const w = createWorld({ trackId: 'pitch', mode: 'ball', items: false });
+    const c = addCar(w, 1, 0, 1);
+    Object.assign(w, { time: 1 });
+    Object.assign(c, { x: w.track.w / 2, y: w.track.h / 2, a: 0, vx: 300, vy: 0 });
+    let past = 0;
+    let off = 0;
+    for (let i = 0; i < 90; i++) {
+      Object.assign(c, { steer: steerTowards(c, turn), keys });
+      Object.assign(c, { x: w.track.w / 2, y: w.track.h / 2 }); // no walls here
+      stepWorld(w);
+      off = Math.atan2(Math.sin(turn - c.a), Math.cos(turn - c.a));
+      past = Math.max(past, -off * Math.sign(turn));
+    }
+    assert.ok(Math.abs(off) < 0.08 && past < 0.15, `${turn} ${keys}: ${off.toFixed(3)} left, ${past.toFixed(3)} too far`);
+  }
+});
+
+test('somebody who points along the road, late and not exactly, gets around every circuit', () => {
+  for (const id of circuits) {
+    const rng = makeRng(3);
+    const w = createWorld({ trackId: id, laps: 2, items: false, rng });
+    const c = addCar(w, 1, 0, 1);
+    const { line } = w.track;
+    const seen = [];
+    let away = 0;
+    let ticks = 0;
+    for (; ticks < 120 * 60 && !c.fin; ticks++) {
+      const to = line[(c.idx + 14) % line.length];
+      seen.push(Math.atan2(to.y - c.y, to.x - c.x));
+      const seenThen = seen[Math.max(0, ticks - 12)]; // a fifth of a second for the eye and the thumb
+      Object.assign(c, { steer: steerTowards(c, seenThen + Math.sin(ticks / 40) * 0.17), keys: GAS });
+      stepWorld(w);
+      if (!onRoad(w.track, c.x, c.y)) away++;
+    }
+    console.log(id, 'pointing', (ticks / 60).toFixed(1), 's, off the road', (away / ticks * 100).toFixed(0), '%');
+    assert.ok(c.fin, id);
+  }
 });

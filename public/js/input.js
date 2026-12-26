@@ -1,5 +1,5 @@
 /** Keyboard, gamepad and touch, merged into one answer per simulation step. */
-import { BRAKE, DRIFT, GAS, RESET, USE } from '../../shared/sim.js';
+import { BRAKE, DRIFT, GAS, RESET, USE, steerTowards } from '../../shared/sim.js';
 
 const KEYS = {
   ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
@@ -13,14 +13,86 @@ const tapped = new Set();
 const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '');
 let active = () => false;
 
-/** The thumb that steers on a phone: { id, x, mid }. */
+/** The thumb that steers on a phone, and the point around which it does: { id, x, y, midX, midY }. */
 let stick = null;
 let plate = null; // what it lies on
-export const STICK = 38; // pixels from the middle to full steering
-const bend = () => (stick ? (stick.x - stick.mid) / STICK : 0);
+/** How a phone steers. aim: the thumb shows where on the picture to go. wheel: it slides to the sides. keys: two halves. tilt: the phone itself. */
+export const WAYS = ['aim', 'wheel', 'keys', 'tilt'];
+let way = 'wheel';
+let push = 0; // keys: the half under the thumb, and for how long it has been there
+let pushed = 0;
+let lean = null; // tilt: -1 to 1, null as long as the phone does not tell
+export const STICK = 64; // pixels from the middle to full steering
+const REST = 0.12; // a thumb never lies quite still
+const AIM_REST = 0.25;
+const RAMP = 20; // steps until a half of the pad steers with all its force: a tap only corrects
+const LEAN = 0.45; // sine of the angle for full steering, about 27 degrees
+
+/** How far the thumb is from the middle, 1 is all the way. As a wheel only the sides count. */
+const pull = () => (stick ? { x: (stick.x - stick.midX) / STICK, y: way === 'aim' ? (stick.y - stick.midY) / STICK : 0 } : { x: 0, y: 0 });
+
+/** Fine near the middle, everything at the end. */
+function wheel(x) {
+  const far = Math.max(0, Math.abs(x) - REST) / (1 - REST);
+  return Math.sign(x) * Math.min(1, far) ** 1.6;
+}
+
 function thumb(next) {
   stick = next;
-  plate?.style.setProperty('--steer', bend());
+  const { x, y } = pull();
+  if (!next) push = 0;
+  knob(way === 'keys' ? push : x, y);
+}
+
+function knob(x, y = 0) {
+  plate?.style.setProperty('--x', x);
+  plate?.style.setProperty('--y', y);
+}
+
+/** keys: which half is under the thumb. */
+function half(x) {
+  const { left, width } = plate.getBoundingClientRect();
+  const side = x < left + width / 2 ? -1 : 1;
+  if (side !== push) pushed = 0;
+  push = side;
+}
+
+/** How far the phone leans to the side, however it is held: what gravity does along the lower edge of the picture. */
+function onLean({ beta, gamma }) {
+  if (beta === null || gamma === null) return;
+  const [b, g] = [(beta * Math.PI) / 180, (gamma * Math.PI) / 180];
+  const [x, y] = [Math.cos(b) * Math.sin(g), Math.sin(b)];
+  const side = { 0: x, 90: y, 180: -x, 270: -y }[globalThis.screen?.orientation?.angle ?? 0] ?? x;
+  lean = Math.max(-1, Math.min(1, side / LEAN));
+  knob(lean);
+}
+
+export const canTilt = () => globalThis.isSecureContext === true && 'DeviceOrientationEvent' in globalThis;
+
+/** An iPhone asks its owner first, and only after a touch. False if the answer was no. */
+export async function askTilt() {
+  try {
+    return (await globalThis.DeviceOrientationEvent.requestPermission?.()) !== 'denied';
+  } catch {
+    return false;
+  }
+}
+
+/** The middle comes along when the thumb goes too far: the way back answers at once. */
+function drag(x, y) {
+  const [dx, dy] = [x - stick.midX, y - stick.midY];
+  const far = way === 'aim' ? Math.hypot(dx, dy) : Math.abs(dx);
+  const rest = far > STICK ? 1 - STICK / far : 0;
+  thumb({ ...stick, x, y, midX: stick.midX + dx * rest, midY: stick.midY + dy * rest });
+}
+
+export function setWay(next) {
+  if (next === way) return;
+  if (way === 'tilt') removeEventListener('deviceorientation', onLean);
+  way = next;
+  lean = null;
+  if (way === 'tilt') addEventListener('deviceorientation', onLean);
+  thumb(null);
 }
 
 export const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -61,17 +133,22 @@ export function initInput({ isActive, onKey }) {
   });
   pads.addEventListener('contextmenu', (e) => e.preventDefault());
 
-  // eyes are on the race, not on the thumb: any touch steers at once, and the middle comes along with the thumb
+  // eyes are on the race, not on the thumb: the middle is wherever it comes down, so a touch alone turns nothing
   plate = document.getElementById('stick');
   plate.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     const { left, width } = plate.getBoundingClientRect();
     const toLeft = e.clientX < left + width / 2;
-    thumb({ id: e.pointerId, x: e.clientX, mid: e.clientX + (toLeft ? STICK : -STICK) });
+    if (way === 'keys') half(e.clientX);
+    if (way === 'tilt' && lean === null) askTilt(); // after a reload an iPhone wants to be asked again
+    thumb({ id: e.pointerId, x: e.clientX, y: e.clientY, midX: e.clientX, midY: e.clientY });
     onKey(toLeft ? 'ArrowLeft' : 'ArrowRight'); // whoever is out switches the car that is being watched
   });
   addEventListener('pointermove', (e) => {
-    if (stick?.id === e.pointerId) thumb({ ...stick, x: e.clientX, mid: Math.min(e.clientX + STICK, Math.max(e.clientX - STICK, stick.mid)) });
+    if (stick?.id === e.pointerId) {
+      if (way === 'keys') half(e.clientX);
+      drag(e.clientX, e.clientY);
+    }
     else if (held.has(e.pointerId)) press(e.pointerId, under(e));
   });
   for (const t of ['pointerup', 'pointercancel']) addEventListener(t, (e) => {
@@ -86,13 +163,19 @@ export function releaseAll() {
   tapped.clear();
 }
 
-export function readInput() {
+/** car: the one that is driven, only needed to aim. */
+export function readInput(car) {
   const down = new Set([...held.values(), ...tapped]);
   tapped.clear();
   let steer = (down.has('right') ? 1 : 0) - (down.has('left') ? 1 : 0);
   let keys = (down.has('up') ? GAS : 0) | (down.has('down') ? BRAKE : 0) | (down.has('drift') ? DRIFT : 0) | (down.has('use') ? USE : 0) | (down.has('reset') ? RESET : 0);
   if (isTouch && !down.has('down')) keys |= GAS; // phones accelerate by themselves
-  if (stick) steer = bend();
+  if (way === 'tilt' && lean !== null) steer = wheel(lean) || steer;
+  else if (stick && way === 'keys') steer = push * Math.min(1, 0.3 + (0.7 * ++pushed) / RAMP);
+  else if (stick) {
+    const { x, y } = pull();
+    steer = way !== 'aim' ? wheel(x) : car && Math.hypot(x, y) > AIM_REST ? steerTowards(car, Math.atan2(y, x)) : 0; // also a phone that does not tell how it leans
+  }
   const pad = navigator.getGamepads?.().find((p) => p?.connected);
   if (pad) {
     const x = pad.axes[0] ?? 0;

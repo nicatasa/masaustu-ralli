@@ -73,6 +73,13 @@
     <ul id="players" class="people"></ul>
     <div class="invite"><span>Dostları çağırın</span><input id="link" readonly aria-label="Dəvət linki"><button class="plain" id="copy">Kopyala</button></div>
     <button class="plain" id="pad" hidden></button>
+    <div id="steering" class="steering" role="group" aria-label="Telefonla necə döndərək" hidden>
+      <h3>Telefonla idarəetmə</h3>
+      <button type="button" value="aim"><b>Coystik</b><small>Barmağı ekranda getmək istədiyiniz tərəfə çəkin</small></button>
+      <button type="button" value="wheel"><b>Sükan</b><small>Barmağı sağa-sola sürüşdürün</small></button>
+      <button type="button" value="keys"><b>Düymələr</b><small>Sol və sağ yarıya basın</small></button>
+      <button type="button" value="tilt"><b>Əymək</b><small>Telefonu sağa-sola əyin</small></button>
+    </div>
     <div class="phrases" id="phrases"></div>
   </section>
   <section class="sheet setup">
@@ -115,7 +122,7 @@
   <p id="watching" class="watching"></p>
   <div class="scanHud"><canvas id="hudQr" class="qr"></canvas><span>Qoşulun<b id="hudCode"></b></span></div>
   <div class="mine" id="mine"></div>
-  <div class="stick" id="stick" aria-label="Sükan"><i>‹</i><b></b><i>›</i></div>
+  <div class="stick" id="stick" aria-label="Sükan"><i>‹</i><b></b><i>›</i><span></span></div>
   <div class="touch"><div><button data-hold="down" aria-label="Əyləc">■</button><button data-hold="use" aria-label="Silah">★</button><button data-hold="drift" aria-label="Drift">≈</button></div></div>
 </div>
 
