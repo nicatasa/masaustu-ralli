@@ -83,16 +83,21 @@ export class Hub {
   enforce() {
     for (const p of [...this.players.values()].filter((o) => this.guard.shuts(o.address, o.device))) {
       const { ws } = p;
-      clearTimeout(p.bye);
-      p.ws = null; // its seat is not kept
-      this.leave(p);
-      this.players.delete(p.token);
-      this.guard.goodbye(p);
+      this.remove(p);
       if (ws) turnAway(ws);
     }
     for (const ws of this.wss?.clients ?? []) if (ws.readyState === 1 && this.guard.shuts(ws.address, ws.device)) turnAway(ws);
     this.admit();
     this.announce();
+  }
+
+  /** The only way out of players: the seat is free at once, and the owner can still ban whoever had it. */
+  remove(player) {
+    clearTimeout(player.bye);
+    player.ws = null;
+    this.leave(player);
+    this.players.delete(player.token);
+    this.guard.goodbye(player);
   }
 
   /** Out of the room, this browser or everybody from this address. A new browser is a new person, so a hidden room also gets a new code. */
@@ -184,8 +189,7 @@ export class Hub {
     const asleep = [...this.players.values()].filter((p) => p.ws && !p.room && Date.now() - p.seen > minutes * 60_000).sort((a, b) => a.seen - b.seen);
     for (const p of asleep.slice(0, this.queue.length)) {
       const { ws } = p;
-      p.ws = null;
-      this.players.delete(p.token);
+      this.remove(p);
       noSeat(ws, 'idle');
     }
   }
@@ -271,9 +275,7 @@ export class Hub {
     player.ws = null;
     player.room?.detach(player);
     player.bye = setTimeout(() => {
-      this.leave(player);
-      this.players.delete(player.token);
-      this.guard.goodbye(player);
+      this.remove(player);
       this.admit();
       this.announce();
     }, COMEBACK_MS).unref(); // the process may end without waiting for them

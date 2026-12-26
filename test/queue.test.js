@@ -80,6 +80,7 @@ test('the seat of an idle front page goes to somebody who waits, and only then',
   hub.admit();
   assert.deepEqual([racer.code, sleeper.code, awake.code], [undefined, 4004, undefined]);
   assert.equal(sleeper.last('full').why, 'idle');
+  assert.deepEqual(hub.guard.gone().map((p) => p.address), [sleeper.address], 'the owner can still ban them');
   assert.ok(first.last('welcome') && !second.last('welcome'));
   sleeper.say({ t: 'create' });
   assert.equal(hub.rooms.size, 1);
