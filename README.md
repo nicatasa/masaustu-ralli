@@ -85,7 +85,7 @@ Lobbidə dörd əlavəni açıb bağlamaq olar:
 - **Silahlar**: bağlı olanda yolda qutu olmur.
 - **Komanda**: iki tərəf yarışır, hər kəsin xalı öz komandasına yazılır. Bir tərəfdə adam azdırsa, onların xalı mütənasib artırılır ki, şans bərabər olsun. Komandalı bombada axıra maşını qalan tərəf udur. Şöbələrin adını özünüz verirsiniz. Kağız top həmişə komandalıdır.
 - **Canlı masa**: pişik yola pəncə vurur, zəng gələn telefon titrəyib maşınları itələyir. Pəncənin düşəcəyi yeri qırmızı halqa əvvəlcədən göstərir.
-- **Gizli otaq**: otaq ana səhifədəki siyahıda görünmür, "Oyna" düyməsi də ora aparmır. Yalnız link və ya kodla qoşulurlar.
+- **Gizli otaq**: otaq ana səhifədəki siyahıda görünmür, "Oyna" düyməsi də ora aparmır. Yalnız link və ya kodla qoşulurlar. Gizlədəndə otağın kodu dəyişir, ona görə linki ondan sonra göndərin.
 
 ### Treklər
 

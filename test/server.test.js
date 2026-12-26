@@ -301,7 +301,9 @@ test('behind a proxy on this computer everybody has an own address, others canno
   const from = (remoteAddress, told) => addressOf({ socket: { remoteAddress }, headers: told === undefined ? {} : { 'x-forwarded-for': told } });
   for (const proxy of ['127.0.0.1', '::ffff:127.0.0.1', '::1']) assert.equal(from(proxy, '85.132.1.2'), '85.132.1.2');
   assert.equal(from('127.0.0.1', '1.1.1.1, 85.132.1.2'), '85.132.1.2', 'the first one was sent by the visitor');
-  assert.equal(from('127.0.0.1', '2a01:4f8::1'), '2a01:4f8::1');
+  assert.equal(from('127.0.0.1', '::ffff:85.132.1.2'), '85.132.1.2');
+  for (const ip of ['2a01:4f8:0:7::1', '2a01:4f8:0:7:a:b:c:d', '2a01:04f8::7:1:2:3:4']) assert.equal(from('127.0.0.1', ip), '2a01:4f8:0:7::', 'one visitor owns all of these');
+  assert.equal(from('2a01:4f8::1'), '2a01:4f8:0:0::');
   for (const told of [undefined, '', 'nonsense', '1.1.1.1, ']) assert.equal(from('127.0.0.1', told), '127.0.0.1');
   assert.equal(from('85.132.9.9', '1.1.1.1'), '85.132.9.9');
 });
@@ -319,12 +321,17 @@ test('more people than one address may have come in through a proxy; addresses o
 test('a hidden room is not listed and nobody lands in it by chance, but its code opens it', async () => {
   const owner = await client({ name: 'Gizli' });
   owner.send({ t: 'create' });
-  const { code } = await owner.wait('room');
+  const seen = (await owner.wait('room')).code;
   const visitor = await client({ name: 'Yad' });
-  const listed = (m) => m.l.some((r) => r.code === code);
-  assert.ok(visitor.last.welcome.rooms.some((r) => r.code === code));
+  const listed = (m) => m.l.some((r) => r.host === 'Gizli');
+  assert.ok(visitor.last.welcome.rooms.some((r) => r.code === seen));
   owner.send({ t: 'opts', hidden: true });
   await visitor.wait('rooms', (m) => !listed(m));
+  const { code } = await owner.wait('room', (r) => r.opts.hidden);
+  visitor.send({ t: 'join', code: seen });
+  assert.match((await visitor.wait('err')).m, /tapılmadı/, 'the code from the list is no longer good');
+  owner.send({ t: 'opts', hidden: true, laps: 5 });
+  assert.equal((await owner.wait('room', (r) => r.opts.laps === 5)).code, code, 'hidden already');
   visitor.send({ t: 'quick' });
   assert.notEqual((await visitor.wait('room')).code, code);
   visitor.send({ t: 'join', code });

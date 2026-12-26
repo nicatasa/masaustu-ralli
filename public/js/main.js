@@ -123,7 +123,7 @@ const net = new Net({
       else if (invited) {
         $('play').textContent = `${invited} otağına qoşul`;
         $('name').focus();
-      } else if (room && m.room !== room.code) {
+      } else if (room && !m.room) {
         // we were away for too long or the server restarted: try to walk back in
         const { code, solo } = room;
         const done = race?.me?.fin && !race.msg.helped; // only the results were still to come

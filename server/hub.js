@@ -1,5 +1,5 @@
 /** Connections, rooms and the clock that drives every running race. */
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { isIP } from 'node:net';
 import { WebSocketServer } from 'ws';
 import { CARS, COLORS, MAX_PLAYERS, PHRASES, cleanName, nth } from '../shared/catalog.js';
@@ -202,6 +202,11 @@ export class Hub {
             if (Date.now() - player.drewAt < DRAW_MS) break;
             player.drewAt = Date.now();
           }
+          if (msg.hidden === true && !room.opts.hidden) { // everybody has seen the old code in the list
+            this.rooms.delete(room.code);
+            room.code = this.newCode();
+            this.rooms.set(room.code, room);
+          }
           room.setOpts(msg);
           this.announce();
         }
@@ -266,11 +271,14 @@ export class Hub {
 
   create(player, Kind = Room, screen = false) {
     if (this.rooms.size >= MAX_ROOMS) return player.send({ t: 'err', m: 'Server doludur. Açıq otaqlardan birinə qoşulun.' });
+    this.enter(player, new Kind(this.newCode(), this.office), screen);
+  }
+
+  newCode() {
     let code;
-    do code = Array.from({ length: 4 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join('');
+    do code = Array.from({ length: 4 }, () => LETTERS[randomInt(LETTERS.length)]).join('');
     while (this.rooms.has(code));
-    const room = new Kind(code, this.office);
-    this.enter(player, room, screen);
+    return code;
   }
 
   /** The race of the day: a room for one run. Asked again during the run it starts over. */
@@ -377,9 +385,18 @@ const LOOPBACK = /^(::1|(::ffff:)?127\.[\d.]+)$/;
  */
 export function addressOf({ socket, headers }) {
   const direct = socket.remoteAddress;
-  if (!LOOPBACK.test(direct)) return direct;
+  if (!LOOPBACK.test(direct)) return network(direct);
   const told = headers['x-forwarded-for']?.split(',').at(-1).trim();
-  return isIP(told ?? '') ? told : direct;
+  return isIP(told ?? '') ? network(told) : direct;
+}
+
+/** What one visitor cannot change at will: the IPv4 address, or the first half of an IPv6 one. */
+function network(ip) {
+  const v4 = /^::ffff:([\d.]+)$/i.exec(ip)?.[1];
+  if (v4 || isIP(ip) !== 6) return v4 ?? ip;
+  const [head, tail] = ip.split('::').map((part) => part.split(':').filter(Boolean));
+  const all = tail ? [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill('0'), ...tail] : head;
+  return `${all.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(':')}::`;
 }
 
 function sameHost(origin, host) {
