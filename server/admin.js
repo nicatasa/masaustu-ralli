@@ -94,8 +94,8 @@ export class Admin {
         if (msg.network === true && LOOPBACK.test(who.address)) return 'Bu IP bloklanmır: server oyunçuların əsl IP-sini görmür. Nginx-də X-Forwarded-For başlığını yoxlayın.';
         if (msg.network !== true && !who.device) return 'Bu brauzer özünü tanıtmır, onu yalnız IP ilə bloklamaq olar.';
         // with the address also the browser: it does not come back over another line
-        const done = [who.device && guard.ban('device', who.device, msg.hours, who.name), msg.network === true && guard.ban('address', range(who.address).value, msg.hours, who.name)];
-        if (!done.includes(true)) return 'Blok siyahısı doludur.';
+        const list = [who.device && ['device', who.device], msg.network === true && ['address', range(who.address)?.value]].filter(Boolean);
+        if (!guard.banAll(list, msg.hours, who.name)) return 'Blok siyahısı doludur.';
         console.log(`[admin] ${who.name} bloklandı: ${msg.network === true ? who.address : 'cihaz'}, ${msg.hours || 'həmişəlik'}${msg.hours ? ' saat' : ''}`);
         hub.enforce();
         return null;

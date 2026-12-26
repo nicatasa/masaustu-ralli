@@ -88,7 +88,7 @@ export class Hub {
     const { room } = player;
     room.barred.add(player.id).add(player.device);
     if (network) room.barred.add(player.address);
-    const out = network ? this.members(room).filter((p) => p.address === player.address) : [player];
+    const out = this.members(room).filter((p) => p === player || isBarred(room, p)); // also a second tab
     for (const p of out) this.putOut(p, 'Sizi bu otaqdan çıxarıblar.');
     if (!room.opts.hidden || room.empty) return;
     this.recode(room);
@@ -271,7 +271,7 @@ export class Hub {
             if (Date.now() - player.drewAt < DRAW_MS) break;
             player.drewAt = Date.now();
           }
-          if (Array.isArray(msg.names)) msg.names = msg.names.map((n) => (this.guard.refuses(cleanName(n)) ? '' : n));
+          if (Array.isArray(msg.names) && msg.names.length === 2) msg.names = msg.names.map((n) => (this.guard.refuses(cleanName(n)) ? '' : n));
           if (msg.hidden === true && !room.opts.hidden) { // everybody has seen the old code in the list
             this.recode(room);
           }

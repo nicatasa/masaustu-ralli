@@ -183,6 +183,41 @@ test('put out for everybody from an address, if the owner wants it so', { timeou
   for (const p of [host, bad, friend, third]) p.ws.close();
 });
 
+test('put out with all tabs of the browser, not only with the one that was clicked', { timeout: 20000 }, async () => {
+  const [host, friend] = [await visitor('Sahib', '10.0.11.1'), await visitor('Dost', '10.0.11.2', 'h'.repeat(24))];
+  host.send({ t: 'create' });
+  const { code } = await host.wait('room');
+  const tabs = [await visitor('Pis', '10.0.11.2', 'g'.repeat(24)), await visitor('Pis 2', '10.0.11.2', 'g'.repeat(24))];
+  for (const p of [friend, ...tabs]) p.send({ t: 'join', code });
+  await host.wait('room', (r) => r.players.length === 4);
+  const state = await order({ do: 'kick', id: (await tabs[0].wait('welcome')).id, network: false });
+  await Promise.all(tabs.map((p) => p.wait('out')));
+  assert.deepEqual(state.rooms.find((r) => r.code === code).people.map((p) => p.name), ['Sahib', 'Dost']);
+  for (const p of [host, friend, ...tabs]) p.ws.close();
+});
+
+test('nobody pushes others off the list of those who have gone', () => {
+  const guard = new Guard();
+  guard.goodbye({ id: 1, name: 'Pis', address: '1.1.1.1', device: 'a'.repeat(24) });
+  for (let i = 2; i < 400; i++) guard.goodbye({ id: i, name: `Q${i}`, address: '2.2.2.2', device: null });
+  assert.equal(guard.gone().length, 100);
+  assert.ok(guard.gone().some((p) => p.id === 1));
+  for (let i = 0; i < 5; i++) guard.goodbye({ id: 500 + i, name: 'Eyni', address: '3.3.3.3', device: 'b'.repeat(24) });
+  assert.equal(guard.gone().filter((p) => p.name === 'Eyni').length, 1);
+});
+
+test('a ban that does not fit whole is not made at all', () => {
+  const guard = new Guard();
+  for (let i = 0; i < 999; i++) guard.ban('address', `9.9.${i >> 8}.${i & 255}`, 1);
+  const both = [['device', 'a'.repeat(24)], ['address', '8.8.8.8']];
+  assert.equal(guard.banAll(both, 1, 'Pis'), false);
+  assert.deepEqual([guard.bans().length, guard.shuts('8.8.8.8', 'a'.repeat(24))], [999, false]);
+  guard.unban(guard.bans()[0].id);
+  assert.equal(guard.banAll(both, 1, 'Pis'), true);
+  assert.deepEqual([guard.shuts('8.8.8.8'), guard.shuts(null, 'a'.repeat(24))], [true, true]);
+  clearTimeout(guard.timer);
+});
+
 test('a name is taken away, and a forbidden word is no name for anybody', { timeout: 20000 }, async () => {
   const a = await visitor('Reklam.az', '10.0.8.1');
   const { id } = await a.wait('welcome');

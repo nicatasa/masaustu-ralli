@@ -34,6 +34,7 @@ export class Guard extends Store {
     this.data = { bans: [], words: Array.isArray(words) ? words.filter((w) => typeof w === 'string' && letters(w).length > 2) : [], limits: {}, paused: paused === true };
     this.lists = new Map(); // by the value of a ban
     this.left = [];
+    this.fold();
     for (const [key, n] of Object.entries(limits ?? {})) this.setLimit(key, n);
     for (const b of Array.isArray(bans) ? bans : []) if (b && Number.isInteger(b.until) && this.keeps(b.kind, b.value)) this.data.bans.push({ id: this.nextId(), kind: b.kind, value: b.value, name: String(b.name ?? ''), until: b.until });
   }
@@ -57,6 +58,13 @@ export class Guard extends Store {
       this.save();
     }
     return this.data.bans;
+  }
+
+  /** All of these [kind, value] or none: half a ban must not look like a whole one. */
+  banAll(list, hours, name) {
+    const fresh = list.filter(([kind, value]) => !this.bans().some((b) => b.kind === kind && b.value === value));
+    if (this.data.bans.length + fresh.length > KEEP) return false;
+    return list.map(([kind, value]) => this.ban(kind, value, hours, name)).every(Boolean);
   }
 
   /** hours: 0 for ever. The same one again only changes how long. */
@@ -84,18 +92,25 @@ export class Guard extends Store {
   addWord(word) {
     if (typeof word !== 'string' || letters(word).length < 3 || word.length > 30 || this.data.words.length >= MAX_WORDS) return false;
     if (!this.data.words.includes(word)) this.data.words.push(word);
+    this.fold();
     this.save();
     return true;
   }
 
   removeWord(word) {
     this.data.words = this.data.words.filter((w) => w !== word);
+    this.fold();
     this.save();
+  }
+
+  /** Once per change of the list, not once per name. */
+  fold() {
+    this.folded = this.data.words.map(letters);
   }
 
   refuses(name) {
     const text = letters(name);
-    return this.data.words.some((w) => text.includes(letters(w)));
+    return this.folded.some((w) => text.includes(w));
   }
 
   limit(key) {
@@ -116,7 +131,13 @@ export class Guard extends Store {
 
   /** Somebody has gone: the owner may notice only later what they did. */
   goodbye({ id, name, address, device }) {
-    this.left = [{ id, name, address, device, at: Date.now() }, ...this.gone()].slice(0, LEFT);
+    this.left = [{ id, name, address, device, at: Date.now() }, ...this.gone().filter((p) => !device || p.device !== device || p.name !== name || p.address !== address)];
+    if (this.left.length <= LEFT) return;
+    // the oldest of the address with the most: nobody pushes others off the list by coming and going
+    const count = new Map();
+    for (const p of this.left) count.set(p.address, (count.get(p.address) ?? 0) + 1);
+    const most = Math.max(...count.values());
+    this.left.splice(this.left.findLastIndex((p) => count.get(p.address) === most), 1);
   }
 
   gone() {
