@@ -42,8 +42,8 @@ export class Hub {
     this.wss.on('connection', (ws, req) => {
       ws.on('error', () => ws.terminate()); // first: an unhandled socket error would stop the process
       ws.address = addressOf(req);
-      if (this.isBanned(ws.address)) return turnAway(ws);
       if (this.wss.clients.size > MAX_CLIENTS || this.fromAddress(ws.address) > MAX_PER_ADDRESS) return ws.terminate();
+      if (this.isBanned(ws.address)) return turnAway(ws);
       ws.alive = true;
       ws.on('pong', () => (ws.alive = true));
       this.welcome(ws);
@@ -91,10 +91,14 @@ export class Hub {
     return true;
   }
 
-  /** Out of the room, and not back into the same one. */
+  /** Out of the room. A new tab is a new person, so a hidden room also gets a new code; from a listed one only a ban keeps them away. */
   kick(player) {
-    player.room.barred.add(player.id);
+    const { room } = player;
+    room.barred.add(player.id);
     this.putOut(player, 'Sizi bu otaqdan çıxarıblar.');
+    if (!room.opts.hidden || room.empty) return;
+    this.recode(room);
+    room.sync();
   }
 
   closeRoom(room) {
@@ -243,9 +247,7 @@ export class Hub {
             player.drewAt = Date.now();
           }
           if (msg.hidden === true && !room.opts.hidden) { // everybody has seen the old code in the list
-            this.rooms.delete(room.code);
-            room.code = this.newCode();
-            this.rooms.set(room.code, room);
+            this.recode(room);
           }
           room.setOpts(msg);
           this.announce();
@@ -314,6 +316,12 @@ export class Hub {
   create(player, Kind = Room, screen = false) {
     if (this.rooms.size >= MAX_ROOMS) return player.send({ t: 'err', m: 'Server doludur. Açıq otaqlardan birinə qoşulun.' });
     this.enter(player, new Kind(this.newCode(), this.office), screen);
+  }
+
+  recode(room) {
+    this.rooms.delete(room.code);
+    room.code = this.newCode();
+    this.rooms.set(room.code, room);
   }
 
   newCode() {
@@ -450,6 +458,7 @@ function network(ip) {
 function turnAway(ws) {
   ws.send('{"t":"out","m":"Sizin üçün giriş müvəqqəti bağlanıb."}');
   ws.close(4003);
+  setTimeout(() => ws.terminate(), 1000).unref(); // whoever does not answer must not keep the place of somebody else
 }
 
 function sameHost(origin, host) {

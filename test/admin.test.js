@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -90,12 +91,16 @@ test('the owner sees hidden rooms too and puts somebody out, who cannot come bac
   const room = (await order({ do: 'state' })).rooms.find((r) => r.code === code);
   assert.deepEqual([room.hidden, room.people.map((p) => [p.name, p.address])], [true, [['Sahib', '10.0.0.1'], ['Pis', '10.0.0.2']]]);
   const state = await order({ do: 'kick', id });
-  assert.deepEqual(state.rooms.find((r) => r.code === code).people.map((p) => p.name), ['Sahib']);
+  const { code: fresh } = await host.wait('room', (r) => r.code !== code && r.opts.hidden);
+  assert.deepEqual(state.rooms.find((r) => r.code === fresh).people.map((p) => p.name), ['Sahib']);
+  assert.ok(!bad.got.some((m) => m.code === fresh), 'whoever was put out does not learn the new code');
   assert.match((await bad.wait('out')).m, /çıxarıblar/);
   bad.send({ t: 'join', code });
-  assert.match((await bad.wait('err')).m, /çıxarıblar/);
+  assert.match((await bad.wait('err')).m, /tapılmadı/);
+  bad.send({ t: 'join', code: fresh });
+  await bad.wait('err', (m) => /çıxarıblar/.test(m.m));
   bad.send({ t: 'create' });
-  await bad.wait('room', (r) => r.code !== code);
+  await bad.wait('room', (r) => ![code, fresh].includes(r.code));
   host.ws.close();
   bad.ws.close();
 });
@@ -140,6 +145,17 @@ test('a ban closes the door to an address until it is lifted or over, and to nob
   app.hub.banned.set('10.0.2.9', Date.now() - 1);
   assert.equal(app.hub.isBanned('10.0.2.9'), false);
   for (const p of [good, free]) p.ws.close();
+});
+
+test('whoever is banned cannot hold sockets open by not answering', { timeout: 20000 }, async () => {
+  app.hub.banned.set('10.0.5.1', Date.now() + 60_000);
+  const mute = connect(app.port, 'localhost');
+  mute.on('error', () => {}).resume();
+  mute.write(`GET /ws HTTP/1.1\r\nHost: localhost:${app.port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${Buffer.alloc(16).toString('base64')}\r\nSec-WebSocket-Version: 13\r\nX-Forwarded-For: 10.0.5.1\r\n\r\n`);
+  const began = performance.now();
+  await new Promise((done) => mute.on('close', done));
+  assert.ok(performance.now() - began < 5000);
+  app.hub.banned.clear();
 });
 
 test('an address that stands for everybody behind the proxy cannot be banned', { timeout: 20000 }, async () => {
