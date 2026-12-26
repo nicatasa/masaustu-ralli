@@ -80,11 +80,12 @@ Telefonda ekran düymələri var, qaz avtomatikdir. Gamepad dəstəyi də var, a
 - **Kağız top**: iki komandanın futbolu, 3 dəqiqə. 5 qol vuran dərhal udur. Heç-heçə olanda bir dəqiqə də oynanılır, ilk qol həll edir.
 - **Kubok**: dörd trek dalbadal, xallar toplanır. Birinci treki siz seçirsiniz, qalanını püşk. Sonda ilk üç yer kitablardan yığılmış pyedestala qalxır.
 
-Lobbidə üç əlavəni açıb bağlamaq olar:
+Lobbidə dörd əlavəni açıb bağlamaq olar:
 
 - **Silahlar**: bağlı olanda yolda qutu olmur.
 - **Komanda**: iki tərəf yarışır, hər kəsin xalı öz komandasına yazılır. Bir tərəfdə adam azdırsa, onların xalı mütənasib artırılır ki, şans bərabər olsun. Komandalı bombada axıra maşını qalan tərəf udur. Şöbələrin adını özünüz verirsiniz. Kağız top həmişə komandalıdır.
 - **Canlı masa**: pişik yola pəncə vurur, zəng gələn telefon titrəyib maşınları itələyir. Pəncənin düşəcəyi yeri qırmızı halqa əvvəlcədən göstərir.
+- **Gizli otaq**: otaq ana səhifədəki siyahıda görünmür, "Oyna" düyməsi də ora aparmır. Yalnız link və ya kodla qoşulurlar.
 
 ### Treklər
 
@@ -163,7 +164,7 @@ npm test
 
 Port `PORT` mühit dəyişəni ilə dəyişir, standart dəyər `5050`-dir.
 
-Oyunda hesab və parol yoxdur: ünvanı bilən hər kəs qoşula bilər. Ofis şəbəkəsi üçün nəzərdə tutulub.
+Oyunda hesab və parol yoxdur: ünvanı bilən hər kəs qoşula bilər. Söyüş olan adlar qəbul edilmir (`shared/rude.js`), amma bu, sadə filtrdir.
 
 ## Şriftlər
 

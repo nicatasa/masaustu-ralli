@@ -15,6 +15,14 @@ test('names are cleaned; cleaning a clean name changes nothing, so a browser kno
   for (const name of ['Əli  <3 Vəli', '  Nigar  ', 'Konstantin A bcd', '\u200bRauf']) assert.equal(cleanName(cleanName(name)), cleanName(name));
 });
 
+test('a swear word is no name, however it is typed', () => {
+  for (const name of ['Siktir', 'SİKDİR', 's.i.k.t.i.r', 's1kt1r', 'Qəhbə', 'qehbe', 'göt', 'Oğraş Əli', 'fuuuck', 'xXfuckXx', 'Хуйло', 'пиздец', 'blyat', 'a$$ bitch']) assert.equal(cleanName(name), '', name);
+});
+
+test('decent names pass, also those that contain a swear word', () => {
+  for (const name of ['Sikorski', 'Klassikdir', 'Klasiktir', 'Doğrasan', 'Götürən', 'Got fan', 'Musiqi', 'Nazim', 'Nəsib', 'Fəxri', 'Hüseyn', 'Huseyn', 'Xuraman', 'Bicən', 'Peyman', 'Amil', 'Əmcə', 'Zeynig Gara', 'Nigar', 'Niger', 'Шабан', 'Себастьян', 'Хуршид', 'Ashit', 'Ali 55', 'A B C', 'Kanan1905']) assert.equal(cleanName(name), name);
+});
+
 test('the New Year table stands behind the menu only around the New Year', () => {
   const on = (m, d) => festive(new Date(2026, m - 1, d));
   assert.deepEqual([on(12, 14), on(12, 15), on(12, 31), on(1, 1), on(1, 15), on(1, 16), on(7, 1)], [false, true, true, true, true, false, false]);

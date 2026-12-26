@@ -59,6 +59,37 @@ curl -s -o /dev/null -w "%{http_code}\n" http://localhost:5050
 
 Sonra brauzerdə açın: `http://SERVER_IP:5050`
 
+## Subdomain və HTTPS (Nginx)
+
+Serverdə başqa saytlar da varsa, oyun öz subdomain-ində onların yanında işləyə bilər. DNS-də subdomain üçün serverin IP-sinə `A` yazısı əlavə edin. Bu halda 2-ci addım lazım deyil: `5050` portunu internetə açmayın.
+
+`/etc/nginx/conf.d/ralli.conf` (`ralli.example.com` yerinə öz ünvanınız):
+
+```nginx
+server {
+    listen 80;
+    server_name ralli.example.com;
+
+    location / {
+        proxy_pass http://127.0.0.1:5050;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_read_timeout 60s;
+    }
+}
+```
+
+```bash
+sudo nginx -t && sudo systemctl reload nginx
+sudo certbot --nginx -d ralli.example.com
+```
+
+- `Host` olmasa, server brauzerlərin qoşulmasını rədd edir.
+- `X-Forwarded-For` olmasa, hamı bir ünvandan gəlmiş sayılır və eyni anda cəmi 40 nəfər qoşula bilir. Server bu başlığa yalnız proksi elə həmin kompüterdə işləyəndə inanır.
+
 ## Yeniləmə
 
 Öz kompüterinizdə:

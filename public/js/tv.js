@@ -25,7 +25,7 @@ export function showScreen(room, home) {
   const mode = MODES.find((m) => m.id === opts.mode);
   for (const id of ['tvQr', 'hudQr']) drawCode($(id), `${home}/?pult#${room.code}`);
   for (const id of ['tvCode', 'hudCode']) $(id).textContent = room.code;
-  $('tvHome').textContent = home.replace('http://', '');
+  $('tvHome').textContent = home.replace(/^https?:\/\//, '');
   $('tvMode').textContent = mode.name;
   const laps = ['race', 'cup'].includes(mode.id) ? `, ${opts.laps} dövrə` : '';
   $('tvTrack').textContent = `${trackInfo(cup?.next ?? opts.track).name}${laps}`;

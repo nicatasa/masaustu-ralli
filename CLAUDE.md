@@ -52,6 +52,7 @@ What this means for changes:
 - A room has `players` and `screens`. A screen is a television: it gets everything and drives nothing. `audience()` is both. A player with `pad` looks at the television and uses the phone as a controller.
 - A player is identified by a token in the tab's `sessionStorage`. After a lost connection the seat is kept for 25 seconds while a bot drives the car (`takeOver`, `takeSeat`). The same happens while the boss key hides the game (`away`, `Room.hide`). Whoever came first leads the room and gets it back together with the seat (`fixHost`). `car.led` counts the seconds with a bot at the wheel: after the first one the car can no longer set a record in that race, with half of the race it gets no points for the week.
 - Messages are `{ t: type, ... }`, except the input array above. Messages from clients are handled in `Hub.welcome` and `Hub.handle`, messages from the server in the `on` object in `public/js/main.js`. Nothing from a client is trusted: numbers go through `int()`, options are looked up in `shared/catalog.js`, bad values are ignored. A client message over 1 KB closes the connection.
+- `addressOf` in `hub.js` believes `X-Forwarded-For` only from a proxy on the same computer. The limits per address, for sockets and for wrong room codes, depend on it. A room with `opts.hidden` is left out of `list()` and `quick`.
 - `resolveFile` in `index.js` serves only `public/` and `shared/`, and only the extensions in `TYPES`. A new asset type returns 404 until it is listed there.
 
 ### Client
@@ -62,7 +63,7 @@ What this means for changes:
 - `paintTile` in `bake.js` paints the whole ground again for every tile and skips only what is far away. So everything in it must come out the same each time (random numbers only from the `rng` argument), and a prop that reaches further than its size, height and 80 units is cut off at a tile edge.
 - Pictures with a blurred shadow go through `softCanvas` in `paint.js`. Painted directly, several of them at once come out broken on some graphics cards.
 - Prop painters in `props.js` must take randomness only from their `rng` argument. Tall props are painted twice, into the track and as a cut-out that covers cars behind them, and the two must look the same.
-- Names and other text from players go through `textContent`, never `innerHTML`. A page finds its own rows in the tables by the name, so `cleanName` in `shared/catalog.js` cleans it on both sides.
+- Names and other text from players go through `textContent`, never `innerHTML`. A page finds its own rows in the tables by the name, so `cleanName` in `shared/catalog.js` cleans it on both sides. Swear words (`shared/rude.js`) leave an empty name; a new word there needs a look at decent names that contain it.
 - The results lie over the page. Open and close them only with `cover` in `ui.js`: it also takes the page below away from the keyboard. On a television everything has to fit, nobody can scroll there: look at 5, 8 and 12 cars.
 
 ## Adding content

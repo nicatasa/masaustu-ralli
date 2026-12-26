@@ -114,8 +114,8 @@ input::placeholder { color: #7b86a3; font-weight: 500; }
 .seg { display: flex; background: var(--mist); border-radius: 9px; padding: 4px; }
 .seg button { flex: 1; background: none; border-radius: 7px; padding: 9px 8px; font-weight: 700; white-space: nowrap; }
 .seg button[aria-pressed=true] { background: var(--blue); color: #fff; }
-.toggles { display: flex; gap: 6px; }
-.toggles button { flex: 1; background: var(--mist); border-radius: 9px; padding: 13px 5px; font-weight: 700; font-size: 14px; white-space: nowrap; }
+.toggles { display: flex; flex-wrap: wrap; gap: 6px; }
+.toggles button { flex: 1 1 40%; background: var(--mist); border-radius: 9px; padding: 13px 5px; font-weight: 700; font-size: 14px; white-space: nowrap; }
 .toggles button[aria-pressed=true] { background: var(--blue); color: #fff; }
 .toggles button[aria-pressed=true]::before { content: '✓ '; }
 .pairs .wide { grid-column: 1 / -1; }

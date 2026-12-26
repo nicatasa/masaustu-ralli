@@ -29,7 +29,7 @@ export class Room {
     this.players = new Map();
     this.screens = new Set(); // big screens: they see everything and drive nothing
     this.host = 0;
-    this.opts = { track: 'desk', own: null, mode: 'race', laps: 3, fill: 6, level: 'normal', items: true, teams: false, alive: true, names: ['', ''] };
+    this.opts = { track: 'desk', own: null, mode: 'race', laps: 3, fill: 6, level: 'normal', items: true, teams: false, alive: true, hidden: false, names: ['', ''] };
     this.circuit = 'desk'; // to come back to after an arena
     this.world = null;
     this.cup = null; // from its first race to its last
@@ -176,7 +176,7 @@ export class Room {
     if (LAPS.includes(next.laps)) o.laps = next.laps;
     if (FILL.includes(next.fill)) o.fill = next.fill;
     if (LEVELS.some((l) => l.id === next.level)) o.level = next.level;
-    for (const k of ['items', 'teams', 'alive']) if (typeof next[k] === 'boolean') o[k] = next[k];
+    for (const k of ['items', 'teams', 'alive', 'hidden']) if (typeof next[k] === 'boolean') o[k] = next[k];
     if (Array.isArray(next.names) && next.names.length === 2) o.names = next.names.map(cleanName);
     // an arena belongs to one mode: the track follows the mode, or the mode the track
     const { arena } = trackInfo(o.track);

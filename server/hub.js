@@ -1,5 +1,6 @@
 /** Connections, rooms and the clock that drives every running race. */
 import { randomUUID } from 'node:crypto';
+import { isIP } from 'node:net';
 import { WebSocketServer } from 'ws';
 import { CARS, COLORS, MAX_PLAYERS, PHRASES, cleanName, nth } from '../shared/catalog.js';
 import { Room, randomCar } from './room.js';
@@ -18,6 +19,8 @@ const MAX_BACKLOG = 64 * 1024;
 const DEAD_BACKLOG = 1024 * 1024; // the other side stopped reading
 const MAX_PER_ADDRESS = 40; // open sockets plus seats kept for people who dropped; a whole office may share one address
 
+const MAX_MISSES = 30; // wrong room codes from one address between two pulses: a hidden room must not be found by trying
+
 const int = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : null);
 
 export class Hub {
@@ -27,6 +30,7 @@ export class Hub {
     this.urls = urls;
     this.rooms = new Map();
     this.players = new Map(); // by token
+    this.misses = new Map(); // wrong codes by address
     this.nextId = 1;
     this.clock = null;
   }
@@ -36,13 +40,14 @@ export class Hub {
     this.wss.on('error', () => {}); // reported by the http server
     this.wss.on('connection', (ws, req) => {
       ws.on('error', () => ws.terminate()); // first: an unhandled socket error would stop the process
-      ws.address = req.socket.remoteAddress;
+      ws.address = addressOf(req);
       if (this.wss.clients.size > MAX_CLIENTS || this.fromAddress(ws.address) > MAX_PER_ADDRESS) return ws.terminate();
       ws.alive = true;
       ws.on('pong', () => (ws.alive = true));
       this.welcome(ws);
     });
     this.pulse = setInterval(() => {
+      this.misses.clear();
       for (const ws of this.wss.clients) {
         if (!ws.alive) ws.terminate();
         ws.alive = false;
@@ -127,7 +132,7 @@ export class Hub {
       this.announce();
     }
     this.profile(player, msg);
-    player.send({ t: 'welcome', id: player.id, token: player.token, room: player.room?.code ?? null, urls: this.urls, rooms: this.list(), news: this.news() });
+    player.send({ t: 'welcome', id: player.id, token: player.token, room: player.room?.code ?? null, urls: LOOPBACK.test(ws.address) ? this.urls : [], rooms: this.list(), news: this.news() });
     if (player.room) {
       player.room.resume(player);
       this.announce(); // a room nobody is in is not listed, so it may have just come back
@@ -168,19 +173,20 @@ export class Hub {
         this.solo(player);
         break;
       case 'quick': {
-        const open = [...this.rooms.values()].filter((r) => r.audience().length && !r.full).sort((a, b) => a.racing - b.racing || b.online().length - a.online().length);
+        const open = [...this.rooms.values()].filter((r) => r.audience().length && !r.full && !r.opts.hidden).sort((a, b) => a.racing - b.racing || b.online().length - a.online().length);
         if (open[0]) this.enter(player, open[0]);
         else this.create(player);
         break;
       }
       case 'join': {
-        const target = this.find(msg.code);
+        const target = this.find(msg.code, player);
         if (target) this.enter(player, target);
+        else if (this.guessing(player)) player.send({ t: 'err', m: 'Çox sayda səhv kod yazılıb. Bir az sonra yenidən yoxlayın.' });
         else player.send({ t: 'err', m: 'Bu kodla otaq tapılmadı. Kodu yoxlayın və ya yeni otaq yaradın.' });
         break;
       }
       case 'watch': {
-        const target = this.find(msg.code);
+        const target = this.find(msg.code, player);
         if (target) this.enter(player, target, true);
         else this.create(player, Room, true);
         break;
@@ -246,9 +252,16 @@ export class Hub {
   }
 
   /** A room by the code that somebody typed. */
-  find(code) {
-    const room = typeof code === 'string' && this.rooms.get(code.toUpperCase());
-    return room && !room.solo ? room : null;
+  find(code, player) {
+    if (typeof code !== 'string' || this.guessing(player)) return null;
+    const room = this.rooms.get(code.toUpperCase());
+    if (room && !room.solo) return room;
+    this.misses.set(player.address, (this.misses.get(player.address) ?? 0) + 1);
+    return null;
+  }
+
+  guessing(player) {
+    return this.misses.get(player.address) >= MAX_MISSES;
   }
 
   create(player, Kind = Room, screen = false) {
@@ -289,8 +302,9 @@ export class Hub {
     if (racing && !room.racing) this.tell(this.news()); // the last one has left, but what was decided counts
   }
 
+  /** For the front page. A hidden room is open only to those who have its code. */
   list() {
-    return [...this.rooms.values()].filter((r) => r.audience().length && !r.solo).map((r) => r.summary());
+    return [...this.rooms.values()].filter((r) => r.audience().length && !r.solo && !r.opts.hidden).map((r) => r.summary());
   }
 
   /** The tables on the front page. */
@@ -353,6 +367,19 @@ export class Hub {
     };
     this.clock = setTimeout(loop, 4);
   }
+}
+
+const LOOPBACK = /^(::1|(::ffff:)?127\.[\d.]+)$/;
+
+/**
+ * Behind a proxy on this computer every socket comes from here, and the proxy says for whom. Only the last address
+ * is its own word, a visitor can send the ones before it. From anywhere else the header is not believed at all.
+ */
+export function addressOf({ socket, headers }) {
+  const direct = socket.remoteAddress;
+  if (!LOOPBACK.test(direct)) return direct;
+  const told = headers['x-forwarded-for']?.split(',').at(-1).trim();
+  return isIP(told ?? '') ? told : direct;
 }
 
 function sameHost(origin, host) {

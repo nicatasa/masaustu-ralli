@@ -3,7 +3,7 @@ import { ReadStream, readFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { after, before, test } from 'node:test';
 import { WebSocket } from 'ws';
-import { Hub } from '../server/hub.js';
+import { Hub, addressOf } from '../server/hub.js';
 import { resolveFile, startServer } from '../server/index.js';
 import { Records } from '../server/records.js';
 import { Room } from '../server/room.js';
@@ -295,6 +295,60 @@ test('oversized frames and too many sockets from one address do not stop the ser
   const a = await client({ name: 'Sağ qalan' });
   assert.ok(a.last.welcome.id);
   a.ws.close();
+});
+
+test('behind a proxy on this computer everybody has an own address, others cannot make one up', () => {
+  const from = (remoteAddress, told) => addressOf({ socket: { remoteAddress }, headers: told === undefined ? {} : { 'x-forwarded-for': told } });
+  for (const proxy of ['127.0.0.1', '::ffff:127.0.0.1', '::1']) assert.equal(from(proxy, '85.132.1.2'), '85.132.1.2');
+  assert.equal(from('127.0.0.1', '1.1.1.1, 85.132.1.2'), '85.132.1.2', 'the first one was sent by the visitor');
+  assert.equal(from('127.0.0.1', '2a01:4f8::1'), '2a01:4f8::1');
+  for (const told of [undefined, '', 'nonsense', '1.1.1.1, ']) assert.equal(from('127.0.0.1', told), '127.0.0.1');
+  assert.equal(from('85.132.9.9', '1.1.1.1'), '85.132.9.9');
+});
+
+test('more people than one address may have come in through a proxy; addresses of the local network stay here', async () => {
+  const visit = (i) => new Promise((done, fail) => {
+    const ws = new WebSocket(`ws://localhost:${app.port}/ws`, { headers: { 'x-forwarded-for': `10.1.0.${i}` } });
+    ws.on('open', () => ws.send('{"t":"hello"}')).on('message', (d) => done({ ws, welcome: JSON.parse(d) })).on('close', () => fail(new Error('turned away')));
+  });
+  const all = await Promise.all(Array.from({ length: 60 }, (_, i) => visit(i + 1)));
+  assert.deepEqual(all[0].welcome.urls, []);
+  for (const { ws } of all) ws.removeAllListeners('close').close();
+});
+
+test('a hidden room is not listed and nobody lands in it by chance, but its code opens it', async () => {
+  const owner = await client({ name: 'Gizli' });
+  owner.send({ t: 'create' });
+  const { code } = await owner.wait('room');
+  const visitor = await client({ name: 'Yad' });
+  const listed = (m) => m.l.some((r) => r.code === code);
+  assert.ok(visitor.last.welcome.rooms.some((r) => r.code === code));
+  owner.send({ t: 'opts', hidden: true });
+  await visitor.wait('rooms', (m) => !listed(m));
+  visitor.send({ t: 'quick' });
+  assert.notEqual((await visitor.wait('room')).code, code);
+  visitor.send({ t: 'join', code });
+  await visitor.wait('room', (r) => r.code === code);
+  visitor.send({ t: 'leave' });
+  owner.send({ t: 'opts', hidden: false });
+  await visitor.wait('rooms', listed);
+  owner.ws.close();
+  visitor.ws.close();
+});
+
+test('codes cannot be tried one after another', () => {
+  const hub = new Hub(office());
+  const come = (address) => hub.hello({ readyState: 1, bufferedAmount: 0, inbox: [], send(text) { this.inbox.push(JSON.parse(text)); }, address }, {});
+  const [owner, thief, friend] = ['a', 'b', 'c'].map(come);
+  hub.handle(owner, { t: 'create' });
+  const { code } = owner.room;
+  for (let i = 0; i < 30; i++) hub.handle(thief, { t: 'join', code: `?${i}` });
+  hub.handle(thief, { t: 'join', code });
+  assert.equal(thief.room, null);
+  assert.match(thief.ws.inbox.at(-1).m, /səhv kod/);
+  hub.handle(friend, { t: 'join', code });
+  assert.equal(friend.room, owner.room);
+  hub.close();
 });
 
 test('a busy port is reported, not thrown', async () => {

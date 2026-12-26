@@ -227,7 +227,7 @@ function forgetInvite() {
 }
 
 const join = (code) => {
-  if (!room) saveName();
+  if (!room && !saveName()) return;
   wakeAudio();
   net.send({ t: 'join', code });
 };
@@ -507,7 +507,17 @@ function changeProfile(next) {
   net.send({ t: 'profile', ...profile() });
 }
 
-const saveName = () => changeProfile({ name: cleanName($('name').value) });
+/** False if the name was refused. */
+function saveName() {
+  const name = cleanName($('name').value);
+  if (!name && $('name').value.trim()) {
+    toast('Bu ad olmaz, başqa ad yazın.');
+    $('name').focus();
+    return false;
+  }
+  changeProfile({ name });
+  return true;
+}
 
 function say(i) {
   wakeAudio();
@@ -561,7 +571,7 @@ function toggleHelp() {
 
 function enter(message) {
   if (invited) return join(invited);
-  saveName();
+  if (!saveName()) return;
   wakeAudio();
   net.send(message);
 }

@@ -159,7 +159,7 @@ const segment = (id, options, key) => {
   }));
 };
 
-const EXTRAS = [['items', 'Silahlar'], ['teams', 'Komanda'], ['alive', 'Canlı masa']]; // what can be switched on and off
+const EXTRAS = [['items', 'Silahlar'], ['teams', 'Komanda'], ['alive', 'Canlı masa'], ['hidden', 'Gizli otaq']]; // what can be switched on and off
 
 /** The card of the track that the host draws: the drawing, or a pencil that has just begun. */
 function sketch(own) {
@@ -263,6 +263,7 @@ export function showRoom(room, meId, link) {
   // only what can be chosen in this mode: its arena, or the circuits
   for (const b of $('tracks').children) b.hidden = trackInfo(b.dataset.value).arena !== arena;
   sketch(opts.own);
+  $('hiddenNote').hidden = !opts.hidden;
   $('modeNote').textContent = mode.note;
   $('trackNote').textContent = host && opts.track === 'own' ? 'Yolu dəyişmək üçün üstünə basın. Burada dövrə rekordu yazılmır.' : note;
   $('lapsGroup').hidden = !['race', 'cup'].includes(opts.mode);
