@@ -101,9 +101,9 @@ function person(p, room, gone = false) {
   const notes = [p.screen && 'televizor', room?.host === p.id && 'otaq sahibi', gone ? `${p.minutes} dəqiqə əvvəl` : !p.on && 'əlaqə kəsilib', p.away && 'iclasdadır', p.address, p.same > 1 && `bu IP-dən ${p.same} nəfər`].filter(Boolean);
   return el('li', {},
     el('span', {}, p.name, el('small', { textContent: notes.join(', ') })),
-    gone || p.screen ? null : button('Adını sil', () => ask(`"${p.name}" adı "Qonaq" ilə əvəz olunsun? Bu vərəqdə həmin adı yenidən götürə bilməyəcək.`, 'Əvəz et', { do: 'unname', id: p.id }), false),
+    el('div', { className: 'acts' }, gone || p.screen ? null : button('Adını sil', () => ask(`"${p.name}" adı "Qonaq" ilə əvəz olunsun? Bu vərəqdə həmin adı yenidən götürə bilməyəcək.`, 'Əvəz et', { do: 'unname', id: p.id }), false),
     room ? button('Çıxar', () => kicking(p, room)) : null,
-    button('Blokla', () => banning(p)));
+    button('Blokla', () => banning(p))));
 }
 
 function card(r) {
@@ -142,18 +142,35 @@ function show() {
   const { uptime, memory, online, ...rest } = state;
   const races = rest.rooms.filter((r) => r.racing).length;
   const hours = Math.floor(uptime / 3600);
-  $('stats').textContent = `${online} nəfər, ${rest.rooms.length} otaq, ${races} yarış gedir. Server ${hours >= 48 ? `${Math.floor(hours / 24)} gündür` : hours ? `${hours} saatdır` : `${Math.floor(uptime / 60)} dəqiqədir`} işləyir, ${memory} MB.`;
+  $('stats').textContent = [`${online} nəfər, ${rest.rooms.length} otaq`, `${races} yarış gedir`, `${hours >= 48 ? `${Math.floor(hours / 24)} gündür` : hours ? `${hours} saatdır` : `${Math.floor(uptime / 60)} dəqiqədir`} işləyir`, `${memory} MB`].join(', \n');
+  $('nLive').textContent = online;
+  $('nBans').textContent = rest.bans.length || '';
+  $('nNames').textContent = rest.names.length || '';
+  $('stopped').hidden = !rest.paused;
   const now = JSON.stringify(rest);
   if (now === shown) return; // the button under the finger stays where it is
   shown = now;
   $('rooms').replaceChildren(...(rest.rooms.length ? rest.rooms.map(card) : [el('p', { className: 'none', textContent: 'Açıq otaq yoxdur.' })]));
   $('front').replaceChildren(...(rest.front.length ? rest.front.map((p) => person(p)) : [none('Heç kim yoxdur.')]));
   $('left').replaceChildren(...(rest.left.length ? rest.left.map((p) => person(p, null, true)) : [none('Son 24 saatda heç kim çıxmayıb.')]));
-  $('bans').replaceChildren(...(rest.bans.length ? rest.bans.map((b) => el('li', {}, el('span', {}, b.address ?? 'Cihaz', el('small', { textContent: [b.name, howLong(b.minutes)].filter(Boolean).join(', ') })), button('Bloku aç', () => send({ do: 'unban', id: b.id }), false))) : [none('Bloklanan yoxdur.')]));
+  $('banned').replaceChildren(...(rest.bans.length ? rest.bans.map((b) => el('li', {}, el('span', {}, b.address ?? 'Cihaz', el('small', { textContent: [b.name, howLong(b.minutes)].filter(Boolean).join(', ') })), button('Bloku aç', () => send({ do: 'unban', id: b.id }), false))) : [none('Bloklanan yoxdur.')]));
   $('words').replaceChildren(...rest.words.map((word) => el('li', {}, button(`${word} ×`, () => send({ do: 'unword', word }), false))));
   if (!$('settings').contains(document.activeElement)) settings(rest); // a number may be half typed
   showNames();
 }
+
+/** One view at a time; the address remembers which. */
+function turn() {
+  const links = [...document.querySelectorAll('nav a')];
+  const here = links.find((a) => a.hash === location.hash) ?? links[0];
+  for (const a of links) {
+    $(a.hash.slice(1)).hidden = a !== here;
+    if (a === here) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  }
+}
+addEventListener('hashchange', turn);
+turn();
 
 $('login').onsubmit = (e) => {
   e.preventDefault();

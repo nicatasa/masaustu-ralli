@@ -17,19 +17,44 @@
   <input id="password" type="password" autocomplete="current-password" required>
   <button class="big">Daxil ol</button>
 </form>
-<main id="panel" hidden>
-  <header><h1>Ralli</h1><p id="stats"></p><button class="plain" id="logout">Çıx</button></header>
-  <form id="sayForm" class="sheet line"><label for="say">Hamıya elan</label><input id="say" maxlength="140" placeholder="Məsələn: 5 dəqiqəyə yenilənmə olacaq" autocomplete="off"><button class="plain">Göndər</button></form>
-  <section class="sheet"><h2>Otaqlar</h2><div id="rooms"></div></section>
-  <section class="sheet"><h2>Ana səhifədə</h2><ul id="front" class="folk"></ul></section>
-  <section class="sheet"><h2>Bu yaxınlarda çıxanlar</h2><ul id="left" class="folk long"></ul></section>
-  <section class="sheet"><h2>Bloklananlar</h2><ul id="bans" class="folk long"></ul>
-    <form id="shutForm" class="line"><label for="shut">IP blokla</label><input id="shut" placeholder="85.132.1.77 və ya 85.132.1.0/24" autocomplete="off"><button class="plain red">Blokla</button></form></section>
-  <section class="sheet"><h2>Qadağan sözlər</h2><p>Bu sözlərin olduğu adlar qəbul edilmir. Məlum söyüşlər onsuz da bağlıdır.</p><ul id="words" class="tags"></ul>
-    <form id="wordForm" class="line"><label for="word">Yeni söz</label><input id="word" maxlength="30" autocomplete="off"><button class="plain">Əlavə et</button></form></section>
-  <section class="sheet"><h2>Cədvəllərdəki adlar</h2><input id="find" placeholder="Ad axtar" aria-label="Ad axtar" autocomplete="off"><ul id="names" class="folk long"></ul></section>
-  <section class="sheet"><h2>Ayarlar</h2><ul id="settings" class="folk"></ul></section>
-</main>
+<div id="panel" hidden>
+  <aside>
+    <h1>Ralli</h1>
+    <nav aria-label="Bölmələr">
+      <a href="#live">Oyunçular<b id="nLive"></b></a>
+      <a href="#bans">Bloklar<b id="nBans"></b></a>
+      <a href="#tables">Cədvəllər<b id="nNames"></b></a>
+      <a href="#setup">Ayarlar</a>
+    </nav>
+    <p id="stats"></p>
+    <button class="plain" id="logout">Çıx</button>
+  </aside>
+  <main>
+    <form id="sayForm" class="line"><label for="say">Hamıya elan</label><input id="say" maxlength="140" placeholder="Məsələn: 5 dəqiqəyə yenilənmə olacaq" autocomplete="off"><button class="plain">Göndər</button></form>
+    <p id="stopped" hidden>Yeni yarışlar dayandırılıb. <a href="#setup">Ayarlarda açın</a></p>
+    <div class="view" id="live">
+      <section class="sheet"><h2>Otaqlar</h2><div id="rooms" class="scroll"></div></section>
+      <div class="stack">
+        <section class="sheet"><h2>Ana səhifədə</h2><ul id="front" class="folk scroll"></ul></section>
+        <section class="sheet"><h2>Bu yaxınlarda çıxanlar</h2><ul id="left" class="folk scroll"></ul></section>
+      </div>
+    </div>
+    <div class="view" id="bans" hidden>
+      <section class="sheet"><h2>Bloklananlar</h2>
+        <form id="shutForm" class="line"><label for="shut">IP blokla</label><input id="shut" placeholder="85.132.1.77 və ya 85.132.1.0/24" autocomplete="off"><button class="plain red">Blokla</button></form>
+        <ul id="banned" class="folk scroll"></ul></section>
+      <section class="sheet"><h2>Qadağan sözlər</h2><p>Bu sözlərin olduğu adlar qəbul edilmir. Məlum söyüşlər onsuz da bağlıdır.</p>
+        <form id="wordForm" class="line"><label for="word">Yeni söz</label><input id="word" maxlength="30" autocomplete="off"><button class="plain">Əlavə et</button></form>
+        <ul id="words" class="tags scroll"></ul></section>
+    </div>
+    <div class="view" id="tables" hidden>
+      <section class="sheet"><div class="line"><h2>Cədvəllərdəki adlar</h2><input id="find" placeholder="Ad axtar" aria-label="Ad axtar" autocomplete="off"></div><ul id="names" class="folk many scroll"></ul></section>
+    </div>
+    <div class="view" id="setup" hidden>
+      <section class="sheet"><h2>Ayarlar</h2><ul id="settings" class="folk scroll"></ul></section>
+    </div>
+  </main>
+</div>
 <dialog id="ask"><form method="dialog"><p id="question"></p><div id="fields"></div><p id="hint"></p><div id="answers"></div></form></dialog>
 <p id="toast" class="toast" role="alert" hidden></p>
 </body>

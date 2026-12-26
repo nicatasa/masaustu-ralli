@@ -13,7 +13,7 @@ const PAGE = fileURLToPath(new URL('admin.html', import.meta.url));
 const ADDRESS = /^[\w-]{8,60}$/; // one part, so that the page finds its files
 const SHORTEST = 16; // the page is open to the whole internet
 const MAX_BODY = 1024;
-const MAX_WRONG = 10; // passwords from one address in WRONG_MS
+const MAX_WRONG = 3; // passwords from one address in WRONG_MS
 const WRONG_MS = 15 * 60_000;
 const HOURS = [1, 24, 24 * 7, 24 * 30, 0]; // 0: for ever
 
@@ -65,12 +65,13 @@ export class Admin {
     const now = Date.now();
     for (const [key, w] of this.wrong) if (w.until < now) this.wrong.delete(key);
     const before = this.wrong.get(address);
-    if (before?.n >= MAX_WRONG) return [429, { error: 'Çox sayda səhv parol yazılıb. 15 dəqiqədən sonra yenidən yoxlayın.' }];
+    if (before?.n >= MAX_WRONG) return [429, { error: `Giriş bloklanıb. ${Math.ceil((before.until - now) / 60_000)} dəqiqədən sonra yenidən yoxlayın.` }];
     const password = this.door()?.password;
     if (password && typeof given === 'string' && timingSafeEqual(hash(given), hash(password))) return void this.wrong.delete(address);
-    this.wrong.set(address, { n: (before?.n ?? 0) + 1, until: now + WRONG_MS });
-    console.log(`[admin] səhv parol: ${address}`);
-    return [401, { error: 'Parol səhvdir.' }];
+    const n = (before?.n ?? 0) + 1;
+    this.wrong.set(address, { n, until: now + WRONG_MS });
+    console.log(`[admin] səhv parol: ${address}${n >= MAX_WRONG ? ', giriş 15 dəqiqə bloklandı' : ''}`);
+    return n < MAX_WRONG ? [401, { error: `Parol səhvdir. ${MAX_WRONG - n} cəhd qalıb.` }] : [429, { error: 'Parol 3 dəfə səhv yazıldı. Giriş 15 dəqiqə bloklandı.' }];
   }
 
   /** Returns what is wrong with the request, if anything. */

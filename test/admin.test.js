@@ -63,15 +63,17 @@ test('the page is only at its secret address, and nowhere without a proper file'
   assert.ok(!page.includes(PASSWORD));
 });
 
-test('a wrong password tells nothing, and after ten of them the right one does not help either', { timeout: 20000 }, async () => {
+test('after three wrong passwords the right one does not help either, for a quarter of an hour', { timeout: 20000 }, async () => {
   const from = '10.6.6.6';
-  for (const password of ['', null, { a: 1 }, 'x', `${PASSWORD}x`]) {
-    const { status, ...rest } = await order({ do: 'state' }, { password, from });
-    assert.deepEqual([status, Object.keys(rest)], [401, ['error']]);
-  }
-  for (let i = 0; i < 5; i++) await order({ do: 'state' }, { password: 'y', from });
-  assert.equal((await order({ do: 'state' }, { from })).status, 429);
+  const answers = [];
+  for (const password of ['', { a: 1 }, `${PASSWORD}x`, PASSWORD]) answers.push(await order({ do: 'state' }, { password, from }));
+  assert.deepEqual(answers.map((a) => [a.status, Object.keys(a).length]), [[401, 2], [401, 2], [429, 2], [429, 2]], 'nothing but the error');
+  assert.match(answers[1].error, /1 cəhd/);
   assert.equal((await order({ do: 'state' })).status, 200, 'others are not concerned');
+  assert.equal((await order({ do: 'state' }, { password: null, from: '10.6.6.7' })).status, 401);
+  assert.equal((await order({ do: 'state' }, { from: '10.6.6.7' })).status, 200, 'the right one in time forgets the wrong ones');
+  app.admin.wrong.get(from).until = Date.now() - 1;
+  assert.equal((await order({ do: 'state' }, { from })).status, 200, 'over');
 });
 
 test('nonsense is refused', { timeout: 20000 }, async () => {

@@ -1,39 +1,77 @@
-/* the page of the owner: a plain list that also works on a phone */
-html, body { height: auto; min-height: 100%; overflow: auto; }
+/* the page of the owner: a menu and one view that fills the window. On a wide screen only the lists scroll, never the page */
 h1 { font: 400 30px/1.1 var(--toy); }
 #login { width: min(360px, calc(100vw - 28px)); margin: 18vh auto 0; display: grid; gap: 12px; }
 label { font-weight: 700; }
-input { width: 100%; min-width: 0; padding: 11px 13px; border: 2px solid #c6d0e6; border-radius: 9px; font-size: 16px; }
-#panel { max-width: 860px; margin: 0 auto; padding: 18px 14px 60px; display: grid; gap: 18px; }
-#panel > header { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; color: #fff; }
-#panel > header p { flex: 1; font-variant-numeric: tabular-nums; }
-#panel > header .plain { color: var(--ink); }
+input { width: 100%; min-width: 0; padding: 9px 12px; border: 2px solid #c6d0e6; border-radius: 9px; font-size: 16px; background: #fff; }
+small { display: block; color: var(--muted); font-size: 14px; font-weight: 500; }
+
+#panel { height: 100%; display: grid; grid-template-columns: 216px minmax(0, 1fr); }
+aside { display: flex; flex-direction: column; gap: 22px; padding: 22px 16px; color: #fff; min-height: 0; overflow: auto; }
+aside h1 { padding-left: 12px; }
+nav { display: grid; gap: 4px; }
+nav a { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 11px 12px; border-radius: 9px; color: #fff; font-weight: 700; text-decoration: none; }
+nav a:hover { background: rgba(255, 255, 255, .1); }
+nav a[aria-current] { background: var(--yellow); color: var(--ink); }
+nav b { font-variant-numeric: tabular-nums; }
+#stats { margin-top: auto; padding-left: 12px; white-space: pre-line; font-size: 15px; font-variant-numeric: tabular-nums; }
+aside .plain { color: var(--ink); }
+
+main { display: flex; flex-direction: column; gap: 14px; min-height: 0; padding: 18px; background: #d5def0; }
+#sayForm label { white-space: nowrap; }
+#sayForm .plain { background: var(--blue); color: #fff; }
+#sayForm .plain:hover { background: var(--deep); }
+#stopped { padding: 10px 14px; border-radius: 9px; background: var(--yellow); font-weight: 700; }
+#stopped a { color: inherit; }
+.view { flex: 1; min-height: 0; display: grid; gap: 14px; grid-template-rows: minmax(0, 1fr); }
+#live { grid-template-columns: minmax(0, 1fr) minmax(300px, 28%); }
+#bans { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.stack { display: grid; gap: 14px; grid-template-rows: repeat(2, minmax(0, 1fr)); min-height: 0; }
+main .sheet { display: flex; flex-direction: column; gap: 12px; min-height: 0; min-width: 0; padding: 16px 18px; box-shadow: none; }
+.scroll { flex: 1; min-height: 0; overflow: auto; }
+
 .line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.line input { flex: 1 1 220px; width: auto; }
-#find { margin-top: 12px; }
-.card { border: 2px solid var(--mist); border-radius: 10px; padding: 12px 14px; margin-top: 12px; }
-.card header { display: flex; align-items: center; gap: 12px; }
+.line input { flex: 1 1 200px; width: auto; }
+#find { flex: 0 1 320px; margin-left: auto; }
+#rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(365px, 100%), 1fr)); gap: 12px; align-content: start; }
+.card { border: 2px solid var(--mist); border-radius: 10px; padding: 10px 14px 4px; }
+.card header { display: flex; align-items: center; gap: 12px; padding-bottom: 8px; }
 .card header div { flex: 1; min-width: 0; }
 .card header b { font: 400 20px/1.2 var(--toy); color: var(--blue); }
-.folk { margin-top: 10px; }
-.folk li { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 2px solid var(--mist); }
-.folk li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 700; }
-small { display: block; color: var(--muted); font-size: 14px; font-weight: 500; }
+.folk li { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 8px 0; border-top: 2px solid var(--mist); }
+.acts { display: flex; gap: 6px; }
+.folk li > span { flex: 1 1 105px; min-width: 0; overflow-wrap: anywhere; font-weight: 700; }
+.folk .plain, .card .plain { padding: 7px 11px; font-size: 15px; white-space: nowrap; }
+.folk input { width: 90px; }
+.many { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 0 28px; align-content: start; }
+#settings li { padding: 14px 0; max-width: 760px; }
 .none { color: var(--muted); }
+.folk .none { grid-column: 1 / -1; }
 .red { background: #fde4e2; color: #a81b13; }
 .red:hover { background: #f9cfcc; }
-.folk li { flex-wrap: wrap; }
-.folk li > span { flex: 1 1 170px; }
-.long { max-height: 420px; overflow: auto; }
-form.line { margin-top: 14px; }
+.tags { display: flex; flex-wrap: wrap; gap: 8px; align-content: start; }
+.tags button { border-radius: 99px; }
+
 #fields label { display: block; margin-top: 14px; }
 select { width: 100%; margin-top: 4px; padding: 11px 10px; border: 2px solid #c6d0e6; border-radius: 9px; background: #fff; color: inherit; font: inherit; }
 #hint { margin-top: 12px; color: #a81b13; font-weight: 700; }
 #hint:empty { display: none; }
-.tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.tags button { border-radius: 99px; }
-.folk input { width: 90px; }
 #ask { width: min(440px, calc(100vw - 24px)); }
 #answers { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 #answers button { flex: 1 1 100px; }
-@media (max-width: 560px) { .folk li:has(button ~ button) > span { flex-basis: 100%; } .folk li:has(button ~ button) button { flex: 1 1 auto; padding-inline: 10px; white-space: nowrap; } }
+
+/* a phone or a narrow window: the menu lies on top, the view scrolls as a whole */
+@media (max-width: 900px) {
+  #panel { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  aside { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; padding: 10px 12px; }
+  aside h1 { padding: 0; font-size: 24px; }
+  #stats { margin: 0; padding: 0; white-space: normal; font-size: 14px; }
+  nav { grid-column: 1 / -1; grid-row: 2; display: flex; gap: 0; overflow: auto; }
+  nav a { flex: 1 0 auto; justify-content: center; gap: 5px; padding: 9px 5px; font-size: 14px; }
+  main { display: block; overflow: auto; padding: 12px; }
+  main > * + * { margin-top: 12px; }
+  .view, #live, #bans, .stack { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; gap: 12px; }
+  .scroll { overflow: visible; }
+  #sayForm label { flex-basis: 100%; }
+  .line input { flex-basis: 120px; }
+  #find { flex: 1 1 100%; }
+}
